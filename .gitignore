@@ -22,3 +22,9 @@ Saved/
 # Visual Studio cache
 .vs/
 *.ipch
+
+# Visual Studio 솔루션 변환 잔여물
+Backup/
+UpgradeLog*.htm
+Platforms/
+*.opensdf
