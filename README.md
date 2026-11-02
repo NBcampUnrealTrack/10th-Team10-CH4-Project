@@ -8,7 +8,7 @@
 - 'main': 발표·제출용 안정 버전
 - 'develop': 통합 브랜치
 - 'feature/기능명': 개인 작업 (예: 'feature/gamemode')
-- feature -> develop은 PR로
+- 기본적으로 feature -> develop으로 PR. main으로는 절대 XX.
 
 ## 커밋 메시지
 | 태그 | 용도 |
