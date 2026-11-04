@@ -1,0 +1,119 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameMode/T10GamePhase.h"
+#include "T10GameStateBase.generated.h"
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FT10OnPhaseChanged, ET10GamePhase, NewPhase, ET10GamePhase, OldPhase);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FT10OnWaveChanged, int32, CurrentWave, int32, MaxValue);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FT10OnBaseHPChanged, int32, CurrentHP, int32, MaxHP);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FT10OnManaChanged, int32, CurrentMana);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FT10OnRemainingEnemyChanged, int32, RemainingEnemyCount);
+
+UCLASS()
+class TEAM10_API AT10GameStateBase : public AGameStateBase
+{
+	GENERATED_BODY()
+
+	friend class AT10GameModeBase;
+	
+public:
+	AT10GameStateBase();
+
+#pragma region Getter
+
+	// Getter
+
+	UFUNCTION(BlueprintPure, Category = "T10|Phase")
+	ET10GamePhase GetPhase() const { return Phase; }
+
+	UFUNCTION(BlueprintPure, Category = "T10|Phase")
+	bool CanSummon() const;
+
+	UFUNCTION(BlueprintPure, Category = "T10|Wave")
+	int32 GetCurrentWave() const { return CurrentWave; }
+
+	UFUNCTION(BlueprintPure, Category = "T10|Wave")
+	int32 GetMaxWave() const { return MaxWave; }
+
+	UFUNCTION(BlueprintPure, Category = "T10|Wave")
+	int32 GetRemainingEnemyCount() const { return RemainingEnemyCount; }
+
+	UFUNCTION(BlueprintPure, Category = "T10|Base")
+	int32 GetBaseHP() const { return BaseHP; }
+
+	UFUNCTION(BlueprintPure, Category = "T10|Base")
+	int32 GetMaxBaseHP() const { return MaxBaseHP; }
+
+	UFUNCTION(BlueprintPure, Category = "T10|Mana")
+	int32 GetMana() const { return Mana; }
+#pragma endregion
+
+#pragma region Mana
+
+	// 마력 (외부 호출 허용)
+
+	UFUNCTION(BlueprintCallable, Category = "T10|Mana")
+	bool TrySpendMana(int32 Amount);
+
+	UFUNCTION(BlueprintCallable, Category = "T10|Mana")
+	void AddMana(int32 Amount);
+#pragma endregion
+
+#pragma region Delegate
+
+	// Delegate
+
+	UPROPERTY(BlueprintAssignable, Category = "T10|Event")
+	FT10OnPhaseChanged OnPhaseChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "T10|Event")
+	FT10OnWaveChanged OnWaveChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "T10|Event")
+	FT10OnBaseHPChanged OnBaseHPChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "T10|Event")
+	FT10OnManaChanged OnManaChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "T10|Event")
+	FT10OnRemainingEnemyChanged OnRemainingEnemyChanged;
+#pragma endregion
+
+private:
+#pragma region Setter
+	
+	// Setter (AT10GameMode 전용)
+
+	void SetPhase(ET10GamePhase NewPhase);
+	void SetWave(int32 NewWave);
+	void InitWave(int32 InMaxWave);
+	void InitBaseHP(int32 InMaxHP);
+	void SetBaseHP(int32 NewHP);
+	void InitMana(int32 InMana);
+	void SetRemainingEnemyCount(int32 NewCount);
+
+	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
+	ET10GamePhase Phase = ET10GamePhase::None;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
+	int32 CurrentWave = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
+	int32 MaxWave = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
+	int32 RemainingEnemyCount = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
+	int32 BaseHP = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
+	int32 MaxBaseHP = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
+	int32 Mana = 0;
+#pragma endregion
+
+};
