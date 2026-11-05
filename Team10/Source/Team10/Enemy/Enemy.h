@@ -26,7 +26,7 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy")
 	TObjectPtr<UCapsuleComponent> Capsule;
-n
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy")
 	TObjectPtr<UPaperFlipbookComponent> Sprite;
 
@@ -35,6 +35,9 @@ n
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement", meta = (ClampMin = "0.0"))
 	float MoveSpeed = 200.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
+	FRotator SpriteRotationOffset = FRotator::ZeroRotator;
 
 private:
 	float DistanceAlongPath = 0.0f;
