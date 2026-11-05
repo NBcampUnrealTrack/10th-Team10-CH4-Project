@@ -10,6 +10,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FT10OnWaveChanged, int32, CurrentWa
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FT10OnBaseHPChanged, int32, CurrentHP, int32, MaxHP);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FT10OnManaChanged, int32, CurrentMana);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FT10OnRemainingEnemyChanged, int32, RemainingEnemyCount);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FT10OnGameSpeedChanged, float, NewSpeed);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FT10OnPausedChanged, bool, bNetPaused);
 
 UCLASS()
 class TEAM10_API AT10GameStateBase : public AGameStateBase
@@ -48,6 +50,13 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "T10|Mana")
 	int32 GetMana() const { return Mana; }
+
+	UFUNCTION(BlueprintPure, Category = "T10|Team")
+	float GetGameSpeed() const { return GameSpeed; }
+
+	UFUNCTION(BlueprintPure, Category = "T10|Team")
+	bool GetIsPaused() const { return bIsPaused; }
+
 #pragma endregion
 
 #pragma region Mana
@@ -79,6 +88,13 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "T10|Event")
 	FT10OnRemainingEnemyChanged OnRemainingEnemyChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "T10|Event")
+	FT10OnGameSpeedChanged OnGameSpeedChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "T10|Event")
+	FT10OnPausedChanged OnPausedChanged;
+
 #pragma endregion
 
 private:
@@ -93,6 +109,8 @@ private:
 	void SetBaseHP(int32 NewHP);
 	void InitMana(int32 InMana);
 	void SetRemainingEnemyCount(int32 NewCount);
+	void SetGameSpeed(float NewSpeed);
+	void SetPaused(bool bNewPaused);
 
 	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
 	ET10GamePhase Phase = ET10GamePhase::None;
@@ -114,6 +132,13 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
 	int32 Mana = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
+	float GameSpeed = 1.0f;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
+	bool bIsPaused = false;
+
 #pragma endregion
 
 };

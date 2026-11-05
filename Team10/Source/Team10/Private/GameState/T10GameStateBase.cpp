@@ -66,6 +66,12 @@ void AT10GameStateBase::InitBaseHP(int32 InMaxHP)
 	OnBaseHPChanged.Broadcast(BaseHP, MaxBaseHP);
 }
 
+void AT10GameStateBase::SetBaseHP(int32 NewHP)
+{
+	BaseHP = FMath::Clamp(NewHP, 0, MaxBaseHP);
+	OnBaseHPChanged.Broadcast(BaseHP, MaxBaseHP);
+}
+
 void AT10GameStateBase::InitMana(int32 InMana)
 {
 	Mana = FMath::Max(0, InMana);
@@ -76,4 +82,21 @@ void AT10GameStateBase::SetRemainingEnemyCount(int32 NewCount)
 {
 	RemainingEnemyCount = FMath::Max(0, NewCount);
 	OnRemainingEnemyChanged.Broadcast(RemainingEnemyCount);
+}
+
+void AT10GameStateBase::SetGameSpeed(float NewSpeed)
+{
+	GameSpeed = NewSpeed;
+	OnGameSpeedChanged.Broadcast(GameSpeed);
+}
+
+void AT10GameStateBase::SetPaused(bool bNewPaused)
+{
+	if (bIsPaused == bNewPaused)
+	{
+		return;
+	}
+
+	bIsPaused = bNewPaused;
+	OnPausedChanged.Broadcast(bIsPaused);
 }

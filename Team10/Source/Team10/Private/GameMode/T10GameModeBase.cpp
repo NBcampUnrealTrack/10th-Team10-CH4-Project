@@ -1,5 +1,6 @@
 #include "GameMode/T10GameModeBase.h"
 #include "GameState/T10GameStateBase.h"
+#include "Kismet/GameplayStatics.h"
 
 AT10GameModeBase::AT10GameModeBase()
 {
@@ -97,6 +98,7 @@ void AT10GameModeBase::NotifyEnemyReachedBase(int32 Damage)
 	// 패배 체크가 클리어 체크보다 먼저
 	if (GS->GetBaseHP() <= 0)
 	{
+		ApplyGameSpeed(1.0f);
 		GS->SetPhase(ET10GamePhase::Defeat);
 		return;
 	}
@@ -130,6 +132,7 @@ void AT10GameModeBase::HandleWaveCleared()
 
 	if (ClearedWave >= GS->GetMaxWave())
 	{
+		ApplyGameSpeed(1.0f);
 		GS->SetPhase(ET10GamePhase::Victory);
 	}
 	else if (IsAugmentWave(ClearedWave))
@@ -145,4 +148,48 @@ void AT10GameModeBase::HandleWaveCleared()
 bool AT10GameModeBase::IsAugmentWave(int32 Wave)const
 {
 	return AugmentWaves.Contains(Wave);
+}
+
+void AT10GameModeBase::RequestToggleGameSpeed()
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS || IsGameOverPhase(GS->GetPhase()))
+	{
+		return;
+	}
+
+	const bool bIsNormalSpeed = FMath::IsNearlyEqual(GS->GetGameSpeed(), 1.0f);
+	ApplyGameSpeed(bIsNormalSpeed ? FastGameSpeed : 1.0f);
+}
+
+void AT10GameModeBase::RequestTogglePause()
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS || IsGameOverPhase(GS->GetPhase()))
+	{
+		return;
+	}
+
+	const bool bNewPaused = !GS->GetIsPaused();
+	UGameplayStatics::SetGamePaused(this, bNewPaused);
+	GS->SetPaused(bNewPaused);
+}
+
+void AT10GameModeBase::ApplyGameSpeed(float NewSpeed)
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS)
+	{
+		return;
+	}
+
+	UGameplayStatics::SetGlobalTimeDilation(this, NewSpeed);
+	GS->SetGameSpeed(NewSpeed); 
+}
+
+bool AT10GameModeBase::IsGameOverPhase(ET10GamePhase Phase) const
+{
+	return Phase == ET10GamePhase::None
+		|| Phase == ET10GamePhase::Victory
+		|| Phase == ET10GamePhase::Defeat;
 }
