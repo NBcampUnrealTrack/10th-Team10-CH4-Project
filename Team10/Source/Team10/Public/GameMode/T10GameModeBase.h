@@ -2,7 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "GameMode/T10GamePhase.h"
 #include "T10GameModeBase.generated.h"
+
 
 UCLASS()
 class TEAM10_API AT10GameModeBase : public AGameModeBase
@@ -26,6 +28,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "T10|Augment")
 	void CompleteAugmentSelect();
 
+	UFUNCTION(BlueprintCallable, Category = "T10|Time")
+	void RequestToggleGameSpeed();
+
+	UFUNCTION(BlueprintCallable, Category = "T10|Time")
+	void RequestTogglePause();
 #pragma endregion
 
 #pragma region Enemy
@@ -49,6 +56,8 @@ private:
 	void CheckWaveClear();
 	void HandleWaveCleared();
 	bool IsAugmentWave(int32 Wave) const;
+	void ApplyGameSpeed(float NewSpeed);
+	bool IsGameOverPhase(ET10GamePhase Phase) const;
 
 #pragma region SettingValue
 
@@ -61,6 +70,8 @@ private:
 	int32 InitialMana = 0;
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
 	TArray<int32> AugmentWaves;
+	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
+	float FastGameSpeed = 2.0f;
 
 	bool bIsSpawnFinished = false;
 #pragma endregion
