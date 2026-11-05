@@ -9,6 +9,8 @@
 #include "Components/SplineComponent.h"
 
 // Sets default values
+
+
 AEnemy::AEnemy()
 {
     PrimaryActorTick.bCanEverTick = true;
@@ -32,6 +34,11 @@ AEnemy::AEnemy()
 void AEnemy::BeginPlay()
 {
     Super::BeginPlay();
+
+    if (IsValid(Sprite.Get()))
+    {
+        Sprite->SetRelativeRotation(SpriteRotationOffset);
+    }
 
     DistanceAlongPath = 0.0f;
     UpdatePathTransform();
@@ -92,17 +99,24 @@ void AEnemy::UpdatePathTransform()
             ESplineCoordinateSpace::World
         );
 
-    const FRotator PathRotation =
-        Path->Spline->GetRotationAtDistanceAlongSpline(
+    FVector MoveDirection =
+        Path->Spline->GetDirectionAtDistanceAlongSpline(
             DistanceAlongPath,
             ESplineCoordinateSpace::World
         );
 
-    const FRotator NewRotation(
-        0.0f,
-        PathRotation.Yaw,
-        0.0f
-    );
+    MoveDirection.Z = 0.0f;
+
+    FRotator NewRotation = GetActorRotation();
+
+    if (!MoveDirection.IsNearlyZero())
+    {
+        NewRotation = FRotator(
+            0.0f,
+            MoveDirection.Rotation().Yaw,
+            0.0f
+        );
+    }
 
     SetActorLocationAndRotation(
         NewLocation,
