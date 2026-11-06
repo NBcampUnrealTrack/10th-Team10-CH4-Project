@@ -72,8 +72,11 @@ private:
 	TArray<int32> AugmentWaves;
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
 	float FastGameSpeed = 2.0f;
+	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
+	FName DefaultStageId = NAME_None;
 
 	bool bIsSpawnFinished = false;
+	FName ResolveStageId() const;
 #pragma endregion
 
 };
