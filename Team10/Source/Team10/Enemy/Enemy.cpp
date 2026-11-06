@@ -79,11 +79,9 @@ void AEnemy::Tick(float DeltaTime)
     }
 }
 
-// Called to bind functionality to input
-void AEnemy::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+void AEnemy::SetPath(AEnemyPath* InPath)
 {
-	Super::SetupPlayerInputComponent(PlayerInputComponent);
-
+    Path = InPath;
 }
 
 void AEnemy::UpdatePathTransform()
