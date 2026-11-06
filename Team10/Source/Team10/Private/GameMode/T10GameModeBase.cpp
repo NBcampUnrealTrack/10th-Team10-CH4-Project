@@ -1,10 +1,14 @@
 #include "GameMode/T10GameModeBase.h"
 #include "GameState/T10GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
+#include "Controller/T10PlayerController.h"
+#include "GameInstance/T10GameInstance.h"
 
 AT10GameModeBase::AT10GameModeBase()
 {
 	GameStateClass = AT10GameStateBase::StaticClass();
+	PlayerControllerClass = AT10PlayerController::StaticClass();
+	DefaultPawnClass = nullptr;
 }
 
 void AT10GameModeBase::BeginPlay()
@@ -16,6 +20,10 @@ void AT10GameModeBase::BeginPlay()
 	{
 		return;
 	}
+
+	const FName StageId = ResolveStageId();
+	UE_LOG(LogTemp, Log, TEXT("Stage: %s"), *StageId.ToString());
+	// TODO: DataTable 생기면 StageId로 행 찾아서 Init 값 대체
 
 	GS->InitWave(MaxWave);
 	GS->InitBaseHP(InitialBaseHP);
@@ -185,6 +193,9 @@ void AT10GameModeBase::ApplyGameSpeed(float NewSpeed)
 
 	UGameplayStatics::SetGlobalTimeDilation(this, NewSpeed);
 	GS->SetGameSpeed(NewSpeed); 
+
+	UE_LOG(LogTemp, Log, TEXT("GameSpeed: %.1f (TimeDilation: %.1f)"),
+		NewSpeed, UGameplayStatics::GetGlobalTimeDilation(this));
 }
 
 bool AT10GameModeBase::IsGameOverPhase(ET10GamePhase Phase) const
@@ -192,4 +203,16 @@ bool AT10GameModeBase::IsGameOverPhase(ET10GamePhase Phase) const
 	return Phase == ET10GamePhase::None
 		|| Phase == ET10GamePhase::Victory
 		|| Phase == ET10GamePhase::Defeat;
+}
+
+FName AT10GameModeBase::ResolveStageId() const
+{
+	const UT10GameInstance* GI = GetGameInstance<UT10GameInstance>();
+	if (GI && !GI->GetSelectedStageId().IsNone())
+	{
+		return GI->GetSelectedStageId();
+	}
+	
+	// 메뉴를 안 거치고 인게임 레벨을 바로 PIE 한 경우
+	return DefaultStageId;
 }
