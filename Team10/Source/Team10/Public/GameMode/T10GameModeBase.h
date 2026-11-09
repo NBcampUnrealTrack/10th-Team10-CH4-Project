@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameMode/T10GamePhase.h"
+#include "DataTable/T10TimeOfDayData.h"
 #include "T10GameModeBase.generated.h"
 
 
@@ -58,6 +59,7 @@ private:
 	bool IsAugmentWave(int32 Wave) const;
 	void ApplyGameSpeed(float NewSpeed);
 	bool IsGameOverPhase(ET10GamePhase Phase) const;
+	void SetupTimeOfDay();
 
 #pragma region SettingValue
 
@@ -74,6 +76,10 @@ private:
 	float FastGameSpeed = 2.0f;
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
 	FName DefaultStageId = NAME_None;
+	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
+	TObjectPtr<UDataTable> TimeOfDayTable;
+	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
+	ET10TimeOfDay ForcedTimeOfDay = ET10TimeOfDay::None;
 
 	bool bIsSpawnFinished = false;
 	FName ResolveStageId() const;

@@ -14,7 +14,7 @@ enum class ET10TimeOfDay : uint8
 };
 
 USTRUCT(BlueprintType)
-struct T10TimeOfDayData : public FTableRowBase
+struct FT10TimeOfDayData : public FTableRowBase
 {
 	GENERATED_BODY()
 
@@ -24,30 +24,30 @@ struct T10TimeOfDayData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FText Description;
 
-	UPROPERTY(EditAnywhere, BluepinrReadOnly)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float TowerAttackSpeedBonus = 0.0f;
 
-	UPROPERTY(EditAnywhere, BluepinrReadOnly)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float TowerAttackSpeedBonusDuration = 0.0f;
 
-	UPROPERTY(EditAnywhere, BluepinrReadOnly)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float EnemyHPBonus = 0.0f;
 
-	UPROPERTY(EditAnywhere, BluepinrReadOnly)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float EnemyMoveSpeedBonus = 0.0f;
 
-	UPROPERTY(EditAnywhere, BluepinrReadOnly)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float KillManaBonus = 0.0f;
 
-	UPROPERTY(EditAnywhere, BluepinrReadOnly)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	int32 ResummonDowngradeDelta = 0;
 
-	UPROPERTY(EditAnywhere, BluepinrReadOnly)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	int32 ResummonKeepDelta = 0;
 
-	UPROPERTY(EditAnywhere, BluepinrReadOnly)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	int32 ResummonSuccessDelta = 0;
 
-	UPROPERTY(EditAnywhere, BluepinrReadOnly)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	int32 ResummonGreateSuccessDelta = 0;
 };

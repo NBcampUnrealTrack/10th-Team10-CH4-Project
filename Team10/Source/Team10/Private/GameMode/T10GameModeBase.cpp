@@ -26,9 +26,11 @@ void AT10GameModeBase::BeginPlay()
 	// TODO: DataTable 생기면 StageId로 행 찾아서 Init 값 대체
 
 	GS->InitWave(MaxWave);
+	SetupTimeOfDay();
 	GS->InitBaseHP(InitialBaseHP);
 	GS->InitMana(InitialMana);
 	GS->SetRemainingEnemyCount(0);
+	GS->MarkWaveStart();
 	GS->SetPhase(ET10GamePhase::Preparing);
 }
 
@@ -46,6 +48,7 @@ void AT10GameModeBase::RequestStartWave()
 	GS->SetPhase(ET10GamePhase::InWave);
 }
 
+// 증강 선택 완료 시
 void AT10GameModeBase::CompleteAugmentSelect()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -57,6 +60,7 @@ void AT10GameModeBase::CompleteAugmentSelect()
 	GS->SetPhase(ET10GamePhase::Preparing);
 }
 
+// 적 스폰 시 => 남아 있는 적 + 1
 void AT10GameModeBase::NotifyEnemySpawned()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -68,6 +72,7 @@ void AT10GameModeBase::NotifyEnemySpawned()
 	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() + 1);
 }
 
+// 적 스폰 끝났을 때 => 스폰 끝났다는 것을 체크, 웨이브 클리어 됐는지 확인
 void AT10GameModeBase::NotifySpawnFinished()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -80,6 +85,7 @@ void AT10GameModeBase::NotifySpawnFinished()
 	CheckWaveClear();
 }
 
+// 적을 죽였을 때 => 남아 있는 적 - 1, 웨이브 클리어 됐는지 확인
 void AT10GameModeBase::NotifyEnemyKilled()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -92,6 +98,7 @@ void AT10GameModeBase::NotifyEnemyKilled()
 	CheckWaveClear();
 }
 
+// 적이 본진을 공격했을 때
 void AT10GameModeBase::NotifyEnemyReachedBase(int32 Damage)
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -114,6 +121,7 @@ void AT10GameModeBase::NotifyEnemyReachedBase(int32 Damage)
 	CheckWaveClear();
 }
 
+// 웨이브가 클리어 됐는지 확인
 void AT10GameModeBase::CheckWaveClear()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -128,6 +136,7 @@ void AT10GameModeBase::CheckWaveClear()
 	}
 }
 
+// 웨이브 클리어 핸들
 void AT10GameModeBase::HandleWaveCleared()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -158,6 +167,7 @@ bool AT10GameModeBase::IsAugmentWave(int32 Wave)const
 	return AugmentWaves.Contains(Wave);
 }
 
+// 게임 배속 기능
 void AT10GameModeBase::RequestToggleGameSpeed()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -170,6 +180,7 @@ void AT10GameModeBase::RequestToggleGameSpeed()
 	ApplyGameSpeed(bIsNormalSpeed ? FastGameSpeed : 1.0f);
 }
 
+// 게임 정지 기능
 void AT10GameModeBase::RequestTogglePause()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -183,6 +194,7 @@ void AT10GameModeBase::RequestTogglePause()
 	GS->SetPaused(bNewPaused);
 }
 
+// 게임 속도 적용 로직
 void AT10GameModeBase::ApplyGameSpeed(float NewSpeed)
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -198,12 +210,14 @@ void AT10GameModeBase::ApplyGameSpeed(float NewSpeed)
 		NewSpeed, UGameplayStatics::GetGlobalTimeDilation(this));
 }
 
+// 게임 종료 결과 상태
 bool AT10GameModeBase::IsGameOverPhase(ET10GamePhase Phase) const
 {
 	return Phase == ET10GamePhase::None
 		|| Phase == ET10GamePhase::Victory
 		|| Phase == ET10GamePhase::Defeat;
 }
+
 
 FName AT10GameModeBase::ResolveStageId() const
 {
@@ -216,3 +230,45 @@ FName AT10GameModeBase::ResolveStageId() const
 	// 메뉴를 안 거치고 인게임 레벨을 바로 PIE 한 경우
 	return DefaultStageId;
 }
+
+// 날씨 기능 (아침, 
+void AT10GameModeBase::SetupTimeOfDay()
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS)
+	{
+		return;
+	}
+
+	ET10TimeOfDay Selected = ForcedTimeOfDay;
+	if (Selected == ET10TimeOfDay::None)
+	{
+		const int32 Min = static_cast<int32>(ET10TimeOfDay::Morning);
+		const int32 Max = static_cast<int32>(ET10TimeOfDay::Dawn);
+		Selected = static_cast<ET10TimeOfDay>(FMath::RandRange(Min, Max));
+	}
+
+	FT10TimeOfDayData Data;
+	if (TimeOfDayTable)
+	{
+		const FName RowName(*StaticEnum<ET10TimeOfDay>()->GetNameStringByValue(static_cast<int64>(Selected)));
+		if (const FT10TimeOfDayData* Row = TimeOfDayTable->FindRow<FT10TimeOfDayData>(RowName, TEXT("SetupTimeOfDay")))
+		{
+			Data = *Row;
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("TimeOfDay Row No: %s"), *RowName.ToString());
+		}
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("TimeOfDayTable Undesignate"));
+	}
+
+	GS->SetTimeOfDay(Selected, Data);
+	UE_LOG(LogTemp, Log, TEXT("TimeOfDay: %s"), *StaticEnum<ET10TimeOfDay>()->GetNameStringByValue(static_cast<int64>(Selected)));
+
+}
+
+
