@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
@@ -21,7 +21,7 @@ protected:
 public:
 #pragma region UI
 
-	// UI È£Ãâ
+	// UI í˜¸ì¶œ
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Wave")
 	void RequestStartWave();
@@ -38,7 +38,7 @@ public:
 
 #pragma region Enemy
 
-	// Àû/½ºÆ÷³Ê È£Ãâ
+	// ì /ìŠ¤í¬ë„ˆ í˜¸ì¶œ
 	UFUNCTION(BlueprintCallable, Category = "T10|Enemy")
 	void NotifyEnemySpawned();
 
@@ -63,7 +63,7 @@ private:
 
 #pragma region SettingValue
 
-	// ¼³Á¤°ª (BP_T10GameMode¿¡¼­ ÀÔ·Â)
+	// ì„¤ì •ê°’ (BP_T10GameModeì—ì„œ ì…ë ¥)
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
 	int32 MaxWave = 0;
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")

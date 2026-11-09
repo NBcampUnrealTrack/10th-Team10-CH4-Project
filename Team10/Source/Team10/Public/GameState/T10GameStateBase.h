@@ -71,6 +71,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "T10|TimeOfDayData")
 	float GetCurrentTowerAttackSpeedBonus() const;
 
+	UFUNCTION(BlueprintPure, Category = "T10|Modifier")
+	float GetTowerAttackSpeedMultiplier() const;
+
+	UFUNCTION(BlueprintPure, Category = "T10|Modifier")
+	float GetEnemyHPMultiplier() const;
+
+	UFUNCTION(BlueprintPure, Category = "T10|Modifier")
+	float GetEnemyMoveSpeedMultiplier() const;
+
+	UFUNCTION(BlueprintPure, Category = "T10|Modifier")
+	float GetKillManaMultiplier() const;
+
 #pragma endregion
 
 #pragma region Mana

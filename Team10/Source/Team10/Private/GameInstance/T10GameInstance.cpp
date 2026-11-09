@@ -1,6 +1,8 @@
 #include "GameInstance/T10GameInstance.h"
 #include "Kismet/GameplayStatics.h"
 
+// 스테이지 선택 화면
+// UI 연결 필요
 void UT10GameInstance::StartStage(FName StageId, FName LevelName)
 {
 	if (StageId.IsNone() || LevelName.IsNone())
