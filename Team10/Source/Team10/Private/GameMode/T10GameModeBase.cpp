@@ -1,4 +1,4 @@
-#include "GameMode/T10GameModeBase.h"
+ï»¿#include "GameMode/T10GameModeBase.h"
 #include "GameState/T10GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
 #include "Controller/T10PlayerController.h"
@@ -23,7 +23,7 @@ void AT10GameModeBase::BeginPlay()
 
 	const FName StageId = ResolveStageId();
 	UE_LOG(LogTemp, Log, TEXT("Stage: %s"), *StageId.ToString());
-	// TODO: DataTable »ı±â¸é StageId·Î Çà Ã£¾Æ¼­ Init °ª ´ëÃ¼
+	// TODO: DataTable ìƒê¸°ë©´ StageIdë¡œ í–‰ ì°¾ì•„ì„œ Init ê°’ ëŒ€ì²´
 
 	GS->InitWave(MaxWave);
 	SetupTimeOfDay();
@@ -34,6 +34,8 @@ void AT10GameModeBase::BeginPlay()
 	GS->SetPhase(ET10GamePhase::Preparing);
 }
 
+// ì›¨ì´ë¸Œ ì‹œì‘ ë²„íŠ¼
+// UI ì—°ê²° í•„ìš”
 void AT10GameModeBase::RequestStartWave()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -48,7 +50,8 @@ void AT10GameModeBase::RequestStartWave()
 	GS->SetPhase(ET10GamePhase::InWave);
 }
 
-// Áõ°­ ¼±ÅÃ ¿Ï·á ½Ã
+// ì¦ê°• ì„ íƒ ì™„ë£Œ ì‹œ
+// UI ì—°ê²° í•„ìš”
 void AT10GameModeBase::CompleteAugmentSelect()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -60,7 +63,8 @@ void AT10GameModeBase::CompleteAugmentSelect()
 	GS->SetPhase(ET10GamePhase::Preparing);
 }
 
-// Àû ½ºÆù ½Ã => ³²¾Æ ÀÖ´Â Àû + 1
+// ì  ìŠ¤í° ì‹œ => ë‚¨ì•„ ìˆëŠ” ì  + 1
+// ì  ì—°ê²° í•„ìš”
 void AT10GameModeBase::NotifyEnemySpawned()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -72,7 +76,8 @@ void AT10GameModeBase::NotifyEnemySpawned()
 	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() + 1);
 }
 
-// Àû ½ºÆù ³¡³µÀ» ¶§ => ½ºÆù ³¡³µ´Ù´Â °ÍÀ» Ã¼Å©, ¿şÀÌºê Å¬¸®¾î µÆ´ÂÁö È®ÀÎ
+// ì  ìŠ¤í° ëë‚¬ì„ ë•Œ => ìŠ¤í° ëë‚¬ë‹¤ëŠ” ê²ƒì„ ì²´í¬, ì›¨ì´ë¸Œ í´ë¦¬ì–´ ëëŠ”ì§€ í™•ì¸
+// ì  ì—°ê²° í•„ìš”
 void AT10GameModeBase::NotifySpawnFinished()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -85,7 +90,8 @@ void AT10GameModeBase::NotifySpawnFinished()
 	CheckWaveClear();
 }
 
-// ÀûÀ» Á×¿´À» ¶§ => ³²¾Æ ÀÖ´Â Àû - 1, ¿şÀÌºê Å¬¸®¾î µÆ´ÂÁö È®ÀÎ
+// ì ì„ ì£½ì˜€ì„ ë•Œ => ë‚¨ì•„ ìˆëŠ” ì  - 1, ì›¨ì´ë¸Œ í´ë¦¬ì–´ ëëŠ”ì§€ í™•ì¸
+// ì  ì—°ê²° í•„ìš”
 void AT10GameModeBase::NotifyEnemyKilled()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -98,7 +104,8 @@ void AT10GameModeBase::NotifyEnemyKilled()
 	CheckWaveClear();
 }
 
-// ÀûÀÌ º»ÁøÀ» °ø°İÇßÀ» ¶§
+// ì ì´ ë³¸ì§„ì— ë„ë‹¬í–ˆì„ ë•Œ
+// ì  ì—°ê²° í•„ìš”
 void AT10GameModeBase::NotifyEnemyReachedBase(int32 Damage)
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -110,7 +117,7 @@ void AT10GameModeBase::NotifyEnemyReachedBase(int32 Damage)
 	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() - 1);
 	GS->SetBaseHP(GS->GetBaseHP() - FMath::Max(0, Damage));
 
-	// ÆĞ¹è Ã¼Å©°¡ Å¬¸®¾î Ã¼Å©º¸´Ù ¸ÕÀú
+	// íŒ¨ë°° ì²´í¬ê°€ í´ë¦¬ì–´ ì²´í¬ë³´ë‹¤ ë¨¼ì €
 	if (GS->GetBaseHP() <= 0)
 	{
 		ApplyGameSpeed(1.0f);
@@ -121,7 +128,7 @@ void AT10GameModeBase::NotifyEnemyReachedBase(int32 Damage)
 	CheckWaveClear();
 }
 
-// ¿şÀÌºê°¡ Å¬¸®¾î µÆ´ÂÁö È®ÀÎ
+// ì›¨ì´ë¸Œê°€ í´ë¦¬ì–´ ëëŠ”ì§€ í™•ì¸
 void AT10GameModeBase::CheckWaveClear()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -136,7 +143,7 @@ void AT10GameModeBase::CheckWaveClear()
 	}
 }
 
-// ¿şÀÌºê Å¬¸®¾î ÇÚµé
+// ì›¨ì´ë¸Œ í´ë¦¬ì–´ í•¸ë“¤
 void AT10GameModeBase::HandleWaveCleared()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -167,7 +174,8 @@ bool AT10GameModeBase::IsAugmentWave(int32 Wave)const
 	return AugmentWaves.Contains(Wave);
 }
 
-// °ÔÀÓ ¹è¼Ó ±â´É
+// ê²Œì„ ë°°ì† ê¸°ëŠ¥
+// UI ì—°ê²° í•„ìš”
 void AT10GameModeBase::RequestToggleGameSpeed()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -180,7 +188,8 @@ void AT10GameModeBase::RequestToggleGameSpeed()
 	ApplyGameSpeed(bIsNormalSpeed ? FastGameSpeed : 1.0f);
 }
 
-// °ÔÀÓ Á¤Áö ±â´É
+// ê²Œì„ ì •ì§€ ê¸°ëŠ¥
+// UI ì—°ê²° í•„ìš”
 void AT10GameModeBase::RequestTogglePause()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -194,7 +203,7 @@ void AT10GameModeBase::RequestTogglePause()
 	GS->SetPaused(bNewPaused);
 }
 
-// °ÔÀÓ ¼Óµµ Àû¿ë ·ÎÁ÷
+// ê²Œì„ ì†ë„ ì ìš© ë¡œì§
 void AT10GameModeBase::ApplyGameSpeed(float NewSpeed)
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -210,7 +219,7 @@ void AT10GameModeBase::ApplyGameSpeed(float NewSpeed)
 		NewSpeed, UGameplayStatics::GetGlobalTimeDilation(this));
 }
 
-// °ÔÀÓ Á¾·á °á°ú »óÅÂ
+// ê²Œì„ ì¢…ë£Œ ê²°ê³¼ ìƒíƒœ
 bool AT10GameModeBase::IsGameOverPhase(ET10GamePhase Phase) const
 {
 	return Phase == ET10GamePhase::None
@@ -227,11 +236,11 @@ FName AT10GameModeBase::ResolveStageId() const
 		return GI->GetSelectedStageId();
 	}
 	
-	// ¸Ş´º¸¦ ¾È °ÅÄ¡°í ÀÎ°ÔÀÓ ·¹º§À» ¹Ù·Î PIE ÇÑ °æ¿ì
+	// ë©”ë‰´ë¥¼ ì•ˆ ê±°ì¹˜ê³  ì¸ê²Œì„ ë ˆë²¨ì„ ë°”ë¡œ PIE í•œ ê²½ìš°
 	return DefaultStageId;
 }
 
-// ³¯¾¾ ±â´É (¾ÆÄ§, 
+// ë‚ ì”¨ ê¸°ëŠ¥ 
 void AT10GameModeBase::SetupTimeOfDay()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
