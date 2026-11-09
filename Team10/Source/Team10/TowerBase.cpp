@@ -1,0 +1,146 @@
+#include "TowerBase.h"
+
+#include "Enemy/Enemy.h"
+#include "Components/SceneComponent.h"
+#include "Components/SphereComponent.h"
+#include "PaperSpriteComponent.h"
+
+ATowerBase::ATowerBase()
+{
+    PrimaryActorTick.bCanEverTick = false;
+
+    SceneRoot = CreateDefaultSubobject<USceneComponent>(
+        TEXT("SceneRoot")
+    );
+    SetRootComponent(SceneRoot);
+
+    Sprite = CreateDefaultSubobject<UPaperSpriteComponent>(
+        TEXT("Sprite")
+    );
+    Sprite->SetupAttachment(SceneRoot);
+    Sprite->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+    AttackRange = CreateDefaultSubobject<USphereComponent>(
+        TEXT("AttackRange")
+    );
+    AttackRange->SetupAttachment(SceneRoot);
+
+    AttackRange->InitSphereRadius(AttackRadius);
+
+    // 물리 충돌 없이 Overlap 감지만 사용
+    AttackRange->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    AttackRange->SetCollisionObjectType(ECC_WorldDynamic);
+
+    AttackRange->SetCollisionResponseToAllChannels(ECR_Ignore);
+    AttackRange->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+
+    AttackRange->SetGenerateOverlapEvents(true);
+}
+
+void ATowerBase::OnConstruction(const FTransform& Transform)
+{
+    Super::OnConstruction(Transform);
+
+    // 에디터에서 반지름을 바꾸면 범위에도 반영
+    AttackRange->SetSphereRadius(FMath::Max(1.0f, AttackRadius));
+}
+
+void ATowerBase::BeginPlay()
+{
+    Super::BeginPlay();
+
+    AttackRange->OnComponentBeginOverlap.AddUniqueDynamic(
+        this,
+        &ATowerBase::HandleRangeBeginOverlap
+    );
+
+    AttackRange->OnComponentEndOverlap.AddUniqueDynamic(
+        this,
+        &ATowerBase::HandleRangeEndOverlap
+    );
+
+    AttackRange->SetSphereRadius(FMath::Max(1.0f, AttackRadius));
+
+    // 포탑이 생성될 때 이미 범위 안에 있던 적도 수집
+    AttackRange->UpdateOverlaps();
+
+    TArray<AActor*> OverlappingActors;
+    AttackRange->GetOverlappingActors(
+        OverlappingActors,
+        AEnemy::StaticClass()
+    );
+
+    for (AActor* Actor : OverlappingActors)
+    {
+        if (AEnemy* Enemy = Cast<AEnemy>(Actor))
+        {
+            EnemiesInRange.Add(TWeakObjectPtr<AEnemy>(Enemy));
+        }
+    }
+}
+
+void ATowerBase::HandleRangeBeginOverlap(
+    UPrimitiveComponent* OverlappedComponent,
+    AActor* OtherActor,
+    UPrimitiveComponent* OtherComponent,
+    int32 OtherBodyIndex,
+    bool bFromSweep,
+    const FHitResult& SweepResult
+)
+{
+    AEnemy* Enemy = Cast<AEnemy>(OtherActor);
+
+    if (!IsValid(Enemy))
+    {
+        return;
+    }
+
+    // 제거된 적의 오래된 참조 정리
+    for (auto It = EnemiesInRange.CreateIterator(); It; ++It)
+    {
+        if (!(*It).IsValid())
+        {
+            It.RemoveCurrent();
+        }
+    }
+
+    EnemiesInRange.Add(TWeakObjectPtr<AEnemy>(Enemy));
+}
+
+void ATowerBase::HandleRangeEndOverlap(
+    UPrimitiveComponent* OverlappedComponent,
+    AActor* OtherActor,
+    UPrimitiveComponent* OtherComponent,
+    int32 OtherBodyIndex
+)
+{
+    AEnemy* Enemy = Cast<AEnemy>(OtherActor);
+
+    if (!Enemy)
+    {
+        return;
+    }
+
+    // 적에게 여러 충돌 컴포넌트가 있어도,
+    // 다른 컴포넌트가 아직 범위 안이면 목록을 유지
+    if (!AttackRange->IsOverlappingActor(Enemy))
+    {
+        EnemiesInRange.Remove(TWeakObjectPtr<AEnemy>(Enemy));
+    }
+}
+
+TArray<AEnemy*> ATowerBase::GetEnemiesInRange() const
+{
+    TArray<AEnemy*> Result;
+
+    for (const TWeakObjectPtr<AEnemy>& EnemyPointer : EnemiesInRange)
+    {
+        if (AEnemy* Enemy = EnemyPointer.Get())
+        {
+            Result.Add(Enemy);
+        }
+    }
+
+    return Result;
+}
+
