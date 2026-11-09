@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameMode/T10GamePhase.h"
+#include "DataTable/T10TimeOfDayData.h"
 #include "T10GameStateBase.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FT10OnPhaseChanged, ET10GamePhase, NewPhase, ET10GamePhase, OldPhase);
@@ -12,6 +13,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FT10OnManaChanged, int32, CurrentMan
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FT10OnRemainingEnemyChanged, int32, RemainingEnemyCount);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FT10OnGameSpeedChanged, float, NewSpeed);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FT10OnPausedChanged, bool, bNetPaused);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FT10OnTimeOfDayChanged, ET10TimeOfDay, NewTimeOfDay);
 
 UCLASS()
 class TEAM10_API AT10GameStateBase : public AGameStateBase
@@ -57,6 +59,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "T10|Team")
 	bool GetIsPaused() const { return bIsPaused; }
 
+	UFUNCTION(BlueprintPure, Category = "T10|TimeOfDay")
+	ET10TimeOfDay GetTimeOfDay() const { return TimeOfDay; }
+
+	UFUNCTION(BlueprintPure, Category = "T10|TimeOfDay")
+	FT10TimeOfDayData GetTimeOfDayData() const { return TimeOfDayData; }
+
+	UFUNCTION(BlueprintPure, Category = "T10|TimeOfDay")
+	float GetWaveElapsedTime() const;
+	
+	UFUNCTION(BlueprintPure, Category = "T10|TimeOfDayData")
+	float GetCurrentTowerAttackSpeedBonus() const;
+
 #pragma endregion
 
 #pragma region Mana
@@ -95,6 +109,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "T10|Event")
 	FT10OnPausedChanged OnPausedChanged;
 
+	UPROPERTY(BlueprintAssignable, Category = "T10|Event")
+	FT10OnTimeOfDayChanged OnTimeOfDayChanged;
+
 #pragma endregion
 
 private:
@@ -111,6 +128,8 @@ private:
 	void SetRemainingEnemyCount(int32 NewCount);
 	void SetGameSpeed(float NewSpeed);
 	void SetPaused(bool bNewPaused);
+	void SetTimeOfDay(ET10TimeOfDay NewTimeOfDay, const FT10TimeOfDayData& NewData);
+	void MarkWaveStart();
 
 	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
 	ET10GamePhase Phase = ET10GamePhase::None;
@@ -138,6 +157,14 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
 	bool bIsPaused = false;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
+	ET10TimeOfDay TimeOfDay = ET10TimeOfDay::None;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
+	FT10TimeOfDayData TimeOfDayData;
+
+	float WaveStartTime = 0.0f;
 
 #pragma endregion
 

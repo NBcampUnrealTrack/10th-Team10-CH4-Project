@@ -1,5 +1,6 @@
 #include "GameState/T10GameStateBase.h"
 #include "GameMode/T10GamePhase.h"
+#include "DataTable/T10TimeOfDayData.h"
 
 AT10GameStateBase::AT10GameStateBase()
 {
@@ -99,4 +100,41 @@ void AT10GameStateBase::SetPaused(bool bNewPaused)
 
 	bIsPaused = bNewPaused;
 	OnPausedChanged.Broadcast(bIsPaused);
+}
+
+float AT10GameStateBase::GetWaveElapsedTime() const
+{
+	if (Phase != ET10GamePhase::InWave)
+	{
+		return 0.0f;
+	}
+
+	return GetWorld()->GetTimeSeconds() - WaveStartTime;
+}
+
+float AT10GameStateBase::GetCurrentTowerAttackSpeedBonus() const
+{
+	if (Phase != ET10GamePhase::InWave)
+	{
+		return 0.0f;
+	}
+
+	if (GetWaveElapsedTime() > TimeOfDayData.TowerAttackSpeedBonusDuration)
+	{
+		return 0.0f;
+	}
+
+	return TimeOfDayData.TowerAttackSpeedBonus;
+}
+
+void AT10GameStateBase::SetTimeOfDay(ET10TimeOfDay NewTimeOfDay, const FT10TimeOfDayData& NewData)
+{
+	TimeOfDay = NewTimeOfDay;
+	TimeOfDayData = NewData;
+	OnTimeOfDayChanged.Broadcast(TimeOfDay);
+}
+
+void AT10GameStateBase::MarkWaveStart()
+{
+	WaveStartTime = GetWorld()->GetTimeSeconds();
 }
