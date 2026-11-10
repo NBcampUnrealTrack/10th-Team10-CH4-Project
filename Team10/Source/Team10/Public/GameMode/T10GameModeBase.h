@@ -46,11 +46,13 @@ public:
 	void NotifySpawnFinished();
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Enemy")
-	void NotifyEnemyKilled();
+	void NotifyEnemyKilled(int ManaReward);
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Enemy")
 	void NotifyEnemyReachedBase(int32 Damage);
 
+private:
+	void GrantKillMana(int32 BaseReward);
 #pragma endregion
 
 private:
@@ -61,6 +63,7 @@ private:
 	bool IsGameOverPhase(ET10GamePhase Phase) const;
 	void SetupTimeOfDay();
 
+	FName CurrentStageId = NAME_None;
 #pragma region SettingValue
 
 	// 설정값 (BP_T10GameMode에서 입력)
@@ -83,6 +86,17 @@ private:
 
 	bool bIsSpawnFinished = false;
 	FName ResolveStageId() const;
+#pragma endregion
+
+#pragma region Mana
+private:
+	void HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase);
+	void HandleManaRegenTick();
+
+	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
+	int32 ManaPerSecond = 0;
+
+	FTimerHandle ManaRegenTimerHandle;
 #pragma endregion
 
 };

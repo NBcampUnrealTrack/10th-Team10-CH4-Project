@@ -21,8 +21,10 @@ void AT10GameModeBase::BeginPlay()
 		return;
 	}
 
-	const FName StageId = ResolveStageId();
-	UE_LOG(LogTemp, Log, TEXT("Stage: %s"), *StageId.ToString());
+	GS->OnPhaseChanged.AddDynamic(this, &AT10GameModeBase::HandlePhaseChanged);
+
+	CurrentStageId = ResolveStageId();
+	UE_LOG(LogTemp, Log, TEXT("Stage: %s"), *CurrentStageId.ToString());
 	// TODO: DataTable 생기면 StageId로 행 찾아서 Init 값 대체
 
 	GS->InitWave(MaxWave);
@@ -92,7 +94,7 @@ void AT10GameModeBase::NotifySpawnFinished()
 
 // 적을 죽였을 때 => 남아 있는 적 - 1, 웨이브 클리어 됐는지 확인
 // 적 연결 필요
-void AT10GameModeBase::NotifyEnemyKilled()
+void AT10GameModeBase::NotifyEnemyKilled(int32 RewardMana)
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
 	if (!GS || GS->GetPhase() != ET10GamePhase::InWave)
@@ -101,7 +103,21 @@ void AT10GameModeBase::NotifyEnemyKilled()
 	}
 
 	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() - 1);
+	GrantKillMana(RewardMana);
 	CheckWaveClear();
+}
+
+// 적 처치 시 마나 지급
+void AT10GameModeBase::GrantKillMana(int32 BaseReward)
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS || BaseReward <= 0)
+	{
+		return;
+	}
+
+	const int32 FinalRewardMana = FMath::RoundToInt(BaseReward * GS->GetKillManaMultiplier());
+	GS->AddMana(FinalRewardMana);
 }
 
 // 적이 본진에 도달했을 때
@@ -280,4 +296,40 @@ void AT10GameModeBase::SetupTimeOfDay()
 
 }
 
+// 단계 변경 시 마력 충전 타이머 On/Off
+void AT10GameModeBase::HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)
+{
+	if (NewPhase == ET10GamePhase::InWave)
+	{
+		GetWorldTimerManager().SetTimer(
+			ManaRegenTimerHandle, this, &AT10GameModeBase::HandleManaRegenTick, 1.0f, true
+		);
+	}
+	else
+	{
+		GetWorldTimerManager().ClearTimer(ManaRegenTimerHandle);
+	}
 
+	if (NewPhase == ET10GamePhase::Victory)
+	{
+		if (UT10GameInstance* GI = GetGameInstance<UT10GameInstance>())
+		{
+			GI->MarkStageCleared(CurrentStageId);
+		}
+	}
+}
+
+// 1초마다 마력 충전
+void AT10GameModeBase::HandleManaRegenTick()
+{
+	if (ManaPerSecond <= 0)
+	{
+		return;
+	}
+
+	
+	if (AT10GameStateBase * GS = GetGameState<AT10GameStateBase>())
+	{
+		GS->AddMana(ManaPerSecond);
+	}
+}
