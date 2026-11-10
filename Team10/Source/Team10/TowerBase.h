@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "TowerBase.generated.h"
 
 class AEnemy;
@@ -35,11 +36,28 @@ protected:
         meta = (ClampMin = "1.0"))
     float AttackRadius = 300.0f;
 
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Attack",
+        meta = (ClampMin = "0.0"))
+    float AttackDamage = 20.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Attack",
+        meta = (ClampMin = "0.01"))
+    float AttackInterval = 1.0f;
+
+    virtual void EndPlay(
+        const EEndPlayReason::Type EndPlayReason
+    ) override;
+
     // 범위 안의 유효한 적 목록을 반환
     UFUNCTION(BlueprintPure, Category = "Tower|Attack")
     TArray<AEnemy*> GetEnemiesInRange() const;
 
 private:
+    void TryAttack();
+
+    AEnemy* FindTarget() const;
+
+    FTimerHandle AttackTimerHandle;
     UFUNCTION()
     void HandleRangeBeginOverlap(
         UPrimitiveComponent* OverlappedComponent,

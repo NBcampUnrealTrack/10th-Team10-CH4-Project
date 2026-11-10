@@ -21,11 +21,17 @@ AEnemy::AEnemy()
     SetRootComponent(Capsule);
 
     Capsule->InitCapsuleSize(34.0f, 88.0f);
-    Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Capsule->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Capsule->SetCollisionObjectType(ECC_Pawn);
 
-    Sprite = CreateDefaultSubobject<UPaperFlipbookComponent>(
-        TEXT("Sprite")
+    Capsule->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Capsule->SetCollisionResponseToChannel(
+        ECC_WorldDynamic,
+        ECR_Overlap
     );
+
+    Capsule->SetGenerateOverlapEvents(true);
+    Sprite = CreateDefaultSubobject<UPaperFlipbookComponent>(TEXT("Sprite"));
     Sprite->SetupAttachment(Capsule);
     Sprite->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
@@ -33,6 +39,10 @@ AEnemy::AEnemy()
 // Called when the game starts or when spawned
 void AEnemy::BeginPlay()
 {
+    // BP에서 지정한 최대 체력을 기준으로 초기화
+    MaxHp = FMath::Max(1.0f, MaxHp);
+    CurrentHp = MaxHp;
+
     Super::BeginPlay();
 
     if (IsValid(Sprite.Get()))
@@ -42,6 +52,47 @@ void AEnemy::BeginPlay()
 
     DistanceAlongPath = 0.0f;
     UpdatePathTransform();
+}
+
+float AEnemy::TakeDamage(
+    float DamageAmount,
+    const FDamageEvent& DamageEvent,
+    AController* EventInstigator,
+    AActor* DamageCauser
+)
+{
+    if (CurrentHp <= 0.0f ||
+        !FMath::IsFinite(DamageAmount) ||
+        DamageAmount <= 0.0f)
+    {
+        return 0.0f;
+    }
+
+    const float AcceptedDamage = Super::TakeDamage(
+        DamageAmount,
+        DamageEvent,
+        EventInstigator,
+        DamageCauser
+    );
+
+    if (!FMath::IsFinite(AcceptedDamage) ||
+        AcceptedDamage <= 0.0f)
+    {
+        return 0.0f;
+    }
+
+    const float AppliedDamage =
+        FMath::Min(CurrentHp, AcceptedDamage);
+
+    CurrentHp -= AppliedDamage;
+
+    if (CurrentHp <= 0.0f)
+    {
+        SetActorTickEnabled(false);
+        Destroy();
+    }
+
+    return AppliedDamage;
 }
 // Called every frame
 void AEnemy::Tick(float DeltaTime)
