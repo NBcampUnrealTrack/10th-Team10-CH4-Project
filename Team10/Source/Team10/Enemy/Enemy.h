@@ -17,14 +17,19 @@ class TEAM10_API AEnemy : public APawn
 	GENERATED_BODY()
 
 public:
-	// Sets default values for this pawn's properties
 	AEnemy();
 
 	void SetPath(AEnemyPath* InPath);
 
 protected:
-	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Health",
+		meta = (ClampMin = "1.0"))
+	float MaxHp = 100.0f;
+
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Enemy|Health")
+	float CurrentHp = 0.0f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy")
 	TObjectPtr<UCapsuleComponent> Capsule;
@@ -45,7 +50,15 @@ private:
 	float DistanceAlongPath = 0.0f;
 
 	void UpdatePathTransform();
+
 public:	
+
+	virtual float TakeDamage(
+		float DamageAmount,
+		const FDamageEvent& DamageEvent,
+		AController* EventInstigator,
+		AActor* DamageCauser
+	) override;
 	// Called every frame
 	virtual void Tick(float DeltaTime) override;
 

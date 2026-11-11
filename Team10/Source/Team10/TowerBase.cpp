@@ -4,6 +4,8 @@
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
 #include "PaperSpriteComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "GameFramework/DamageType.h"
 
 ATowerBase::ATowerBase()
 {
@@ -35,6 +37,52 @@ ATowerBase::ATowerBase()
     AttackRange->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 
     AttackRange->SetGenerateOverlapEvents(true);
+}
+
+void ATowerBase::TryAttack()
+{
+    AEnemy* Target = FindTarget();
+
+    if (!IsValid(Target))
+    {
+        return;
+    }
+
+    UGameplayStatics::ApplyDamage(
+        Target,
+        AttackDamage,
+        GetInstigatorController(),
+        this,
+        UDamageType::StaticClass()
+    );
+}
+
+AEnemy* ATowerBase::FindTarget() const
+{
+    AEnemy* ClosestEnemy = nullptr;
+    float ClosestDistanceSquared = TNumericLimits<float>::Max();
+
+    for (AEnemy* Enemy : GetEnemiesInRange())
+    {
+        if (!IsValid(Enemy) ||
+            !AttackRange->IsOverlappingActor(Enemy))
+        {
+            continue;
+        }
+
+        const float DistanceSquared = FVector::DistSquared(
+            GetActorLocation(),
+            Enemy->GetActorLocation()
+        );
+
+        if (DistanceSquared < ClosestDistanceSquared)
+        {
+            ClosestDistanceSquared = DistanceSquared;
+            ClosestEnemy = Enemy;
+        }
+    }
+
+    return ClosestEnemy;
 }
 
 void ATowerBase::OnConstruction(const FTransform& Transform)
@@ -77,6 +125,14 @@ void ATowerBase::BeginPlay()
             EnemiesInRange.Add(TWeakObjectPtr<AEnemy>(Enemy));
         }
     }
+
+    GetWorldTimerManager().SetTimer(
+        AttackTimerHandle,
+        this,
+        &ATowerBase::TryAttack,
+        FMath::Max(0.01f, AttackInterval),
+        true
+    );
 }
 
 void ATowerBase::HandleRangeBeginOverlap(
@@ -142,5 +198,13 @@ TArray<AEnemy*> ATowerBase::GetEnemiesInRange() const
     }
 
     return Result;
+}
+
+void ATowerBase::EndPlay(
+    const EEndPlayReason::Type EndPlayReason)
+{
+    GetWorldTimerManager().ClearTimer(AttackTimerHandle);
+
+    Super::EndPlay(EndPlayReason);
 }
 
