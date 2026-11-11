@@ -6,6 +6,7 @@
 #include "TowerBase.generated.h"
 
 class AEnemy;
+class ATowerProjectile;
 class USceneComponent;
 class UPaperSpriteComponent;
 class USphereComponent;
@@ -43,6 +44,9 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Attack",
         meta = (ClampMin = "0.01"))
     float AttackInterval = 1.0f;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tower|Attack")
+    TSubclassOf<ATowerProjectile> ProjectileClass;
 
     virtual void EndPlay(
         const EEndPlayReason::Type EndPlayReason
