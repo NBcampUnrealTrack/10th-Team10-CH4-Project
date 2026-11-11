@@ -23,7 +23,7 @@ void UT10GameInstance::RestartStage()
 }
 
 // 메인레벨로 이동
-void UT10GameInstance::RetrunToMainMenu()
+void UT10GameInstance::ReturnToMainMenu()
 {
 	if (MainMenuLevelName.IsNone())
 	{
@@ -42,5 +42,5 @@ void UT10GameInstance::MarkStageCleared(FName StageId)
 		return;
 	}
 
-	ClearedStageIds.Contains(StageId);
+	ClearedStageIds.Add(StageId);
 }

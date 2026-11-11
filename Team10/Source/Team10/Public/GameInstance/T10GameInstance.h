@@ -22,7 +22,7 @@ public:
 
 	// 메뉴 레벨로 이동
 	UFUNCTION(BlueprintCallable, Category = "T10|Stage")
-	void RetrunToMainMenu();
+	void ReturnToMainMenu();
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Stage")
 	void MarkStageCleared(FName StageId);
