@@ -4,8 +4,8 @@
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
 #include "PaperSpriteComponent.h"
-#include "Kismet/GameplayStatics.h"
-#include "GameFramework/DamageType.h"
+#include "TowerProjectile.h"
+#include "Engine/World.h"
 
 ATowerBase::ATowerBase()
 {
@@ -41,20 +41,29 @@ ATowerBase::ATowerBase()
 
 void ATowerBase::TryAttack()
 {
-    AEnemy* Target = FindTarget();
+    if (!ProjectileClass)
+    {
+        return;
+    }
 
+    AEnemy* Target = FindTarget();
     if (!IsValid(Target))
     {
         return;
     }
 
-    UGameplayStatics::ApplyDamage(
-        Target,
-        AttackDamage,
-        GetInstigatorController(),
-        this,
-        UDamageType::StaticClass()
-    );
+    const FTransform SpawnTransform(FRotator::ZeroRotator, GetActorLocation());
+    ATowerProjectile* Projectile = GetWorld()->SpawnActorDeferred<ATowerProjectile>(
+        ProjectileClass, SpawnTransform, this, GetInstigator(),
+        ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+
+    if (!IsValid(Projectile))
+    {
+        return;
+    }
+
+    Projectile->InitializeProjectile(Target, AttackDamage, GetInstigatorController());
+    Projectile->FinishSpawning(SpawnTransform);
 }
 
 AEnemy* ATowerBase::FindTarget() const
