@@ -1,6 +1,12 @@
 ﻿#include "Controller/T10MenuPlayerController.h"
 #include "Blueprint/UserWidget.h"
 
+#include "UI/T10TitleWidget.h"
+#include "UI/T10StageWidget.h"
+#include "UI/T10HUDWidget.h"
+#include "UI/T10GameOverWidget.h"
+#include "UI/T10GameClearWidget.h"
+
 AT10MenuPlayerController::AT10MenuPlayerController()
 {
 	bShowMouseCursor = true;
