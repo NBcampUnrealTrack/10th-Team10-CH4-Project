@@ -5,6 +5,7 @@
 #include "TimerManager.h"
 #include "TowerBase.generated.h"
 
+class ACameraActor;
 class AEnemy;
 class ATowerProjectile;
 class USceneComponent;
@@ -20,9 +21,16 @@ class TEAM10_API ATowerBase : public AActor
 public:
     ATowerBase();
 
+    // Face the assigned camera using yaw only, preserving location, pitch and roll.
+    UFUNCTION(BlueprintCallable, CallInEditor, Category = "Tower|Camera")
+    void FaceCamera();
+
 protected:
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
+
+    UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Tower|Camera")
+    TObjectPtr<ACameraActor> FacingCamera;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tower")
     TObjectPtr<USceneComponent> SceneRoot;

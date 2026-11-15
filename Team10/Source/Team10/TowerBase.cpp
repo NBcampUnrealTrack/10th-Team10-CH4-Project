@@ -1,9 +1,12 @@
 #include "TowerBase.h"
 
 #include "Enemy/Enemy.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
 #include "PaperSpriteComponent.h"
+#include "Paper2DModule.h"
 #include "TowerProjectile.h"
 #include "Engine/World.h"
 
@@ -37,6 +40,45 @@ ATowerBase::ATowerBase()
     AttackRange->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 
     AttackRange->SetGenerateOverlapEvents(true);
+}
+
+void ATowerBase::FaceCamera()
+{
+    if (!IsValid(FacingCamera))
+    {
+        return;
+    }
+
+    const UCameraComponent* CameraComponent = FacingCamera->GetCameraComponent();
+    if (!IsValid(CameraComponent))
+    {
+        return;
+    }
+
+    FVector ToCamera = CameraComponent->GetComponentLocation() - GetActorLocation();
+    ToCamera.Z = 0.0f;
+    if (ToCamera.IsNearlyZero())
+    {
+        return;
+    }
+
+    if (!IsValid(Sprite))
+    {
+        return;
+    }
+
+    // PaperSprite's face normal is PaperAxisZ, rather than the actor's +X axis.
+    FVector SpriteNormal = Sprite->GetComponentTransform().TransformVectorNoScale(PaperAxisZ);
+    SpriteNormal.Z = 0.0f;
+    if (SpriteNormal.IsNearlyZero())
+    {
+        return;
+    }
+
+    FRotator FacingRotation = GetActorRotation();
+    FacingRotation.Yaw += FMath::FindDeltaAngleDegrees(
+        SpriteNormal.Rotation().Yaw, ToCamera.Rotation().Yaw);
+    SetActorRotation(FacingRotation);
 }
 
 void ATowerBase::TryAttack()
@@ -98,6 +140,8 @@ void ATowerBase::OnConstruction(const FTransform& Transform)
 {
     Super::OnConstruction(Transform);
 
+    FaceCamera();
+
     // 에디터에서 반지름을 바꾸면 범위에도 반영
     AttackRange->SetSphereRadius(FMath::Max(1.0f, AttackRadius));
 }
@@ -105,6 +149,8 @@ void ATowerBase::OnConstruction(const FTransform& Transform)
 void ATowerBase::BeginPlay()
 {
     Super::BeginPlay();
+
+    FaceCamera();
 
     AttackRange->OnComponentBeginOverlap.AddUniqueDynamic(
         this,
