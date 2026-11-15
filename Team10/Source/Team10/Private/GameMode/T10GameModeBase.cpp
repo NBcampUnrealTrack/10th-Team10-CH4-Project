@@ -1,0 +1,335 @@
+﻿#include "GameMode/T10GameModeBase.h"
+#include "GameState/T10GameStateBase.h"
+#include "Kismet/GameplayStatics.h"
+#include "Controller/T10PlayerController.h"
+#include "GameInstance/T10GameInstance.h"
+
+AT10GameModeBase::AT10GameModeBase()
+{
+	GameStateClass = AT10GameStateBase::StaticClass();
+	PlayerControllerClass = AT10PlayerController::StaticClass();
+	DefaultPawnClass = nullptr;
+}
+
+void AT10GameModeBase::BeginPlay()
+{
+	Super::BeginPlay();
+
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS)
+	{
+		return;
+	}
+
+	GS->OnPhaseChanged.AddDynamic(this, &AT10GameModeBase::HandlePhaseChanged);
+
+	CurrentStageId = ResolveStageId();
+	UE_LOG(LogTemp, Log, TEXT("Stage: %s"), *CurrentStageId.ToString());
+	// TODO: DataTable 생기면 StageId로 행 찾아서 Init 값 대체
+
+	GS->InitWave(MaxWave);
+	SetupTimeOfDay();
+	GS->InitBaseHP(InitialBaseHP);
+	GS->InitMana(InitialMana);
+	GS->SetRemainingEnemyCount(0);
+	GS->MarkWaveStart();
+	GS->SetPhase(ET10GamePhase::Preparing);
+}
+
+// 웨이브 시작 버튼
+// UI 연결 필요
+void AT10GameModeBase::RequestStartWave()
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS || GS->GetPhase() != ET10GamePhase::Preparing)
+	{
+		return;
+	}
+
+	bIsSpawnFinished = false;
+	GS->SetRemainingEnemyCount(0);
+	GS->SetWave(GS->GetCurrentWave() + 1);
+	GS->SetPhase(ET10GamePhase::InWave);
+}
+
+// 증강 선택 완료 시
+// UI 연결 필요
+void AT10GameModeBase::CompleteAugmentSelect()
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS || GS->GetPhase() != ET10GamePhase::AugmentSelect)
+	{
+		return;
+	}
+
+	GS->SetPhase(ET10GamePhase::Preparing);
+}
+
+// 적 스폰 시 => 남아 있는 적 + 1
+// 적 연결 필요
+void AT10GameModeBase::NotifyEnemySpawned()
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS || GS->GetPhase() != ET10GamePhase::InWave)
+	{
+		return;
+	}
+
+	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() + 1);
+}
+
+// 적 스폰 끝났을 때 => 스폰 끝났다는 것을 체크, 웨이브 클리어 됐는지 확인
+// 적 연결 필요
+void AT10GameModeBase::NotifySpawnFinished()
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS || GS->GetPhase() != ET10GamePhase::InWave)
+	{
+		return;
+	}
+
+	bIsSpawnFinished = true;
+	CheckWaveClear();
+}
+
+// 적을 죽였을 때 => 남아 있는 적 - 1, 웨이브 클리어 됐는지 확인
+// 적 연결 필요
+void AT10GameModeBase::NotifyEnemyKilled(int32 RewardMana)
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS || GS->GetPhase() != ET10GamePhase::InWave)
+	{
+		return;
+	}
+
+	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() - 1);
+	GrantKillMana(RewardMana);
+	CheckWaveClear();
+}
+
+// 적 처치 시 마나 지급
+void AT10GameModeBase::GrantKillMana(int32 BaseReward)
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS || BaseReward <= 0)
+	{
+		return;
+	}
+
+	const int32 FinalRewardMana = FMath::RoundToInt(BaseReward * GS->GetKillManaMultiplier());
+	GS->AddMana(FinalRewardMana);
+}
+
+// 적이 본진에 도달했을 때
+// 적 연결 필요
+void AT10GameModeBase::NotifyEnemyReachedBase(int32 Damage)
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS || GS->GetPhase() != ET10GamePhase::InWave)
+	{
+		return;
+	}
+
+	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() - 1);
+	GS->SetBaseHP(GS->GetBaseHP() - FMath::Max(0, Damage));
+
+	// 패배 체크가 클리어 체크보다 먼저
+	if (GS->GetBaseHP() <= 0)
+	{
+		ApplyGameSpeed(1.0f);
+		GS->SetPhase(ET10GamePhase::Defeat);
+		return;
+	}
+
+	CheckWaveClear();
+}
+
+// 웨이브가 클리어 됐는지 확인
+void AT10GameModeBase::CheckWaveClear()
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS)
+	{
+		return;
+	}
+
+	if (bIsSpawnFinished && GS->GetRemainingEnemyCount() == 0)
+	{
+		HandleWaveCleared();
+	}
+}
+
+// 웨이브 클리어 핸들
+void AT10GameModeBase::HandleWaveCleared()
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS)
+	{
+		return;
+	}
+
+	const int32 ClearedWave = GS->GetCurrentWave();
+
+	if (ClearedWave >= GS->GetMaxWave())
+	{
+		ApplyGameSpeed(1.0f);
+		GS->SetPhase(ET10GamePhase::Victory);
+	}
+	else if (IsAugmentWave(ClearedWave))
+	{
+		GS->SetPhase(ET10GamePhase::AugmentSelect);
+	}
+	else
+	{
+		GS->SetPhase(ET10GamePhase::Preparing);
+	}
+}
+
+bool AT10GameModeBase::IsAugmentWave(int32 Wave)const
+{
+	return AugmentWaves.Contains(Wave);
+}
+
+// 게임 배속 기능
+// UI 연결 필요
+void AT10GameModeBase::RequestToggleGameSpeed()
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS || IsGameOverPhase(GS->GetPhase()))
+	{
+		return;
+	}
+
+	const bool bIsNormalSpeed = FMath::IsNearlyEqual(GS->GetGameSpeed(), 1.0f);
+	ApplyGameSpeed(bIsNormalSpeed ? FastGameSpeed : 1.0f);
+}
+
+// 게임 정지 기능
+// UI 연결 필요
+void AT10GameModeBase::RequestTogglePause()
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS || IsGameOverPhase(GS->GetPhase()))
+	{
+		return;
+	}
+
+	const bool bNewPaused = !GS->GetIsPaused();
+	UGameplayStatics::SetGamePaused(this, bNewPaused);
+	GS->SetPaused(bNewPaused);
+}
+
+// 게임 속도 적용 로직
+void AT10GameModeBase::ApplyGameSpeed(float NewSpeed)
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS)
+	{
+		return;
+	}
+
+	UGameplayStatics::SetGlobalTimeDilation(this, NewSpeed);
+	GS->SetGameSpeed(NewSpeed); 
+
+	UE_LOG(LogTemp, Log, TEXT("GameSpeed: %.1f (TimeDilation: %.1f)"),
+		NewSpeed, UGameplayStatics::GetGlobalTimeDilation(this));
+}
+
+// 게임 종료 결과 상태
+bool AT10GameModeBase::IsGameOverPhase(ET10GamePhase Phase) const
+{
+	return Phase == ET10GamePhase::None
+		|| Phase == ET10GamePhase::Victory
+		|| Phase == ET10GamePhase::Defeat;
+}
+
+
+FName AT10GameModeBase::ResolveStageId() const
+{
+	const UT10GameInstance* GI = GetGameInstance<UT10GameInstance>();
+	if (GI && !GI->GetSelectedStageId().IsNone())
+	{
+		return GI->GetSelectedStageId();
+	}
+	
+	// 메뉴를 안 거치고 인게임 레벨을 바로 PIE 한 경우
+	return DefaultStageId;
+}
+
+// 날씨 기능 
+void AT10GameModeBase::SetupTimeOfDay()
+{
+	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
+	if (!GS)
+	{
+		return;
+	}
+
+	ET10TimeOfDay Selected = ForcedTimeOfDay;
+	if (Selected == ET10TimeOfDay::None)
+	{
+		const int32 Min = static_cast<int32>(ET10TimeOfDay::Morning);
+		const int32 Max = static_cast<int32>(ET10TimeOfDay::Dawn);
+		Selected = static_cast<ET10TimeOfDay>(FMath::RandRange(Min, Max));
+	}
+
+	FT10TimeOfDayData Data;
+	if (TimeOfDayTable)
+	{
+		const FName RowName(*StaticEnum<ET10TimeOfDay>()->GetNameStringByValue(static_cast<int64>(Selected)));
+		if (const FT10TimeOfDayData* Row = TimeOfDayTable->FindRow<FT10TimeOfDayData>(RowName, TEXT("SetupTimeOfDay")))
+		{
+			Data = *Row;
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("TimeOfDay Row No: %s"), *RowName.ToString());
+		}
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("TimeOfDayTable Undesignate"));
+	}
+
+	GS->SetTimeOfDay(Selected, Data);
+	UE_LOG(LogTemp, Log, TEXT("TimeOfDay: %s"), *StaticEnum<ET10TimeOfDay>()->GetNameStringByValue(static_cast<int64>(Selected)));
+
+}
+
+// 단계 변경 시 마력 충전 타이머 On/Off
+void AT10GameModeBase::HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)
+{
+	if (NewPhase == ET10GamePhase::InWave)
+	{
+		GetWorldTimerManager().SetTimer(
+			ManaRegenTimerHandle, this, &AT10GameModeBase::HandleManaRegenTick, 1.0f, true
+		);
+	}
+	else
+	{
+		GetWorldTimerManager().ClearTimer(ManaRegenTimerHandle);
+	}
+
+	if (NewPhase == ET10GamePhase::Victory)
+	{
+		if (UT10GameInstance* GI = GetGameInstance<UT10GameInstance>())
+		{
+			GI->MarkStageCleared(CurrentStageId);
+		}
+	}
+}
+
+// 1초마다 마력 충전
+void AT10GameModeBase::HandleManaRegenTick()
+{
+	if (ManaPerSecond <= 0)
+	{
+		return;
+	}
+
+	
+	if (AT10GameStateBase * GS = GetGameState<AT10GameStateBase>())
+	{
+		GS->AddMana(ManaPerSecond);
+	}
+}
