@@ -1,0 +1,127 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "TimerManager.h"
+#include "TowerBase.generated.h"
+
+class ACameraActor;
+class AEnemy;
+class ATowerProjectile;
+class USceneComponent;
+class UPaperSpriteComponent;
+class USphereComponent;
+class UPrimitiveComponent;
+
+UCLASS()
+class TEAM10_API ATowerBase : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    ATowerBase();
+
+    // Face the assigned camera using yaw only, preserving location, pitch and roll.
+    UFUNCTION(BlueprintCallable, CallInEditor, Category = "Tower|Camera")
+    void FaceCamera();
+
+    // The placement system calls this after validating and fixing the location.
+    UFUNCTION(BlueprintCallable, Category = "Tower|Placement")
+    void ConfirmPlacement();
+
+    UFUNCTION(BlueprintPure, Category = "Tower|Placement")
+    bool IsPlaced() const { return bIsPlaced; }
+
+protected:
+    virtual void OnConstruction(const FTransform& Transform) override;
+    virtual void BeginPlay() override;
+
+    UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Tower|Camera")
+    TObjectPtr<ACameraActor> FacingCamera;
+
+    // Enable only for towers that should already be active when the level starts.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Placement", meta = (ExposeOnSpawn = "true"))
+    bool bStartPlaced = false;
+
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Tower|Placement")
+    bool bIsPlaced = false;
+
+    // A zero ratio or duration disables slow. Ratio 0.3 means 30% slower.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Debuff", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float SlowRatio = 0.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Debuff", meta = (ClampMin = "0.0"))
+    float SlowDuration = 0.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Debuff", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float SlowChance = 1.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Debuff|Burn", meta = (ClampMin = "0.0"))
+    float BurnDamagePerSecond = 0.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Debuff|Burn", meta = (ClampMin = "0.0"))
+    float BurnDuration = 0.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Debuff|Burn", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float BurnChance = 1.0f;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tower")
+    TObjectPtr<USceneComponent> SceneRoot;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tower")
+    TObjectPtr<UPaperSpriteComponent> Sprite;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tower")
+    TObjectPtr<USphereComponent> AttackRange;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Attack",
+        meta = (ClampMin = "1.0"))
+    float AttackRadius = 300.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Attack",
+        meta = (ClampMin = "0.0"))
+    float AttackDamage = 20.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Attack",
+        meta = (ClampMin = "0.01"))
+    float AttackInterval = 1.0f;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tower|Attack")
+    TSubclassOf<ATowerProjectile> ProjectileClass;
+
+    virtual void EndPlay(
+        const EEndPlayReason::Type EndPlayReason
+    ) override;
+
+    // 범위 안의 유효한 적 목록을 반환
+    UFUNCTION(BlueprintPure, Category = "Tower|Attack")
+    TArray<AEnemy*> GetEnemiesInRange() const;
+
+private:
+    void TryAttack();
+    void StartAttackTimer();
+
+    AEnemy* FindTarget() const;
+
+    FTimerHandle AttackTimerHandle;
+    UFUNCTION()
+    void HandleRangeBeginOverlap(
+        UPrimitiveComponent* OverlappedComponent,
+        AActor* OtherActor,
+        UPrimitiveComponent* OtherComponent,
+        int32 OtherBodyIndex,
+        bool bFromSweep,
+        const FHitResult& SweepResult
+    );
+
+    UFUNCTION()
+    void HandleRangeEndOverlap(
+        UPrimitiveComponent* OverlappedComponent,
+        AActor* OtherActor,
+        UPrimitiveComponent* OtherComponent,
+        int32 OtherBodyIndex
+    );
+
+    // 적을 소유하지 않고 참조만 유지
+    TSet<TWeakObjectPtr<AEnemy>> EnemiesInRange;
+};
