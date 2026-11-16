@@ -33,7 +33,7 @@ void AT10GameModeBase::BeginPlay()
 	GS->InitMana(InitialMana);
 	GS->SetRemainingEnemyCount(0);
 	GS->MarkWaveStart();
-	GS->SetPhase(ET10GamePhase::Preparing);
+	GS->SetPhase(bAugmentAtStart ? ET10GamePhase::AugmentSelect : ET10GamePhase::Preparing);
 }
 
 // 웨이브 시작 버튼
