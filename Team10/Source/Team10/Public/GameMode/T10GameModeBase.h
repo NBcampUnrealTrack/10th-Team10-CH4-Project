@@ -83,6 +83,8 @@ private:
 	TObjectPtr<UDataTable> TimeOfDayTable;
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
 	ET10TimeOfDay ForcedTimeOfDay = ET10TimeOfDay::None;
+	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
+	bool bAugmentAtStart = false;
 
 	bool bIsSpawnFinished = false;
 	FName ResolveStageId() const;
