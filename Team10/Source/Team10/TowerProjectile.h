@@ -22,6 +22,9 @@ public:
     void InitializeProjectile(AEnemy* InTarget, float InDamage,
         AController* InDamageInstigator);
 
+    void InitializeSlow(float InRatio, float InDuration, float InChance);
+    void InitializeBurn(float InDamagePerSecond, float InDuration, float InChance);
+
 protected:
     virtual void BeginPlay() override;
 
@@ -46,5 +49,11 @@ private:
     TWeakObjectPtr<AEnemy> Target;
     TWeakObjectPtr<AController> DamageInstigator;
     float Damage = 0.0f;
+    float SlowRatio = 0.0f;
+    float SlowDuration = 0.0f;
+    float SlowChance = 0.0f;
+    float BurnDamagePerSecond = 0.0f;
+    float BurnDuration = 0.0f;
+    float BurnChance = 0.0f;
     bool bHasHit = false;
 };
