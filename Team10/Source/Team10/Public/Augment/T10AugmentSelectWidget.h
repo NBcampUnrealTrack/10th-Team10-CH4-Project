@@ -46,6 +46,9 @@ private:
 	TArray<TObjectPtr<UButton>> OptionButtons;
 
 	UPROPERTY()
+	TArray<TObjectPtr<UTextBlock>> GroupTexts;
+
+	UPROPERTY()
 	TArray<TObjectPtr<UTextBlock>> NameTexts;
 
 	UPROPERTY()

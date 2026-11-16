@@ -23,6 +23,9 @@ void UT10AugmentSelectWidget::NativeOnInitialized()
 
 void UT10AugmentSelectWidget::SetupOptions(const TArray<FT10AugmentData>& InOptions)
 {
+	UWorld* World = GetWorld();
+	const UT10AugmentSubsystem* AugmentSubsystem = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
+
 	for (int32 Index = 0; Index < OptionButtons.Num(); ++Index)
 	{
 		const bool bHasOption = InOptions.IsValidIndex(Index);
@@ -33,11 +36,24 @@ void UT10AugmentSelectWidget::SetupOptions(const TArray<FT10AugmentData>& InOpti
 			Card->SetVisibility(bHasOption ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		}
 
-		if (bHasOption)
+		if (!bHasOption)
 		{
-			NameTexts[Index]->SetText(InOptions[Index].DisplayName);
-			DescriptionTexts[Index]->SetText(InOptions[Index].Description);
+			continue;
 		}
+
+		const FT10AugmentData& Option = InOptions[Index];
+		OptionButtons[Index]->SetBackgroundColor(T10Augment::GetGroupColor(Option.Group));
+		NameTexts[Index]->SetText(Option.DisplayName);
+		DescriptionTexts[Index]->SetText(Option.Description);
+
+		// 그룹 이름과 세트 진행 상황: 선택 시 2개 이상이 되면 세트 배율 표시
+		const int32 OwnedCount = AugmentSubsystem ? AugmentSubsystem->GetOwnedCountInGroup(Option.Group) : 0;
+		const int32 NextCount = OwnedCount + 1;
+		const FString GroupName = T10Augment::GetGroupDisplayName(Option.Group).ToString();
+		const FString GroupInfo = NextCount >= 2
+			? FString::Printf(TEXT("[%s] 보유 %d/3 · 선택 시 x%.1f"), *GroupName, OwnedCount, T10Augment::GetSetMultiplier(NextCount))
+			: FString::Printf(TEXT("[%s] 보유 %d/3"), *GroupName, OwnedCount);
+		GroupTexts[Index]->SetText(FText::FromString(GroupInfo));
 	}
 
 	OnOptionsUpdated(InOptions);
@@ -76,7 +92,7 @@ void UT10AugmentSelectWidget::BuildTempLayout()
 	{
 		USizeBox* Card = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 		Card->SetWidthOverride(260.0f);
-		Card->SetHeightOverride(180.0f);
+		Card->SetHeightOverride(210.0f);
 		UHorizontalBoxSlot* CardSlot = OptionRow->AddChildToHorizontalBox(Card);
 		CardSlot->SetPadding(FMargin(12.0f));
 
@@ -86,6 +102,9 @@ void UT10AugmentSelectWidget::BuildTempLayout()
 		UVerticalBox* CardContent = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		OptionButton->AddChild(CardContent);
 
+		UTextBlock* GroupText = CreateText(FText::GetEmpty(), 12, FLinearColor(0.15f, 0.15f, 0.15f));
+		CardContent->AddChildToVerticalBox(GroupText)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+
 		UTextBlock* NameText = CreateText(FText::GetEmpty(), 22, FLinearColor::Black);
 		CardContent->AddChildToVerticalBox(NameText)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
 
@@ -94,6 +113,7 @@ void UT10AugmentSelectWidget::BuildTempLayout()
 		CardContent->AddChildToVerticalBox(DescriptionText);
 
 		OptionButtons.Add(OptionButton);
+		GroupTexts.Add(GroupText);
 		NameTexts.Add(NameText);
 		DescriptionTexts.Add(DescriptionText);
 	}

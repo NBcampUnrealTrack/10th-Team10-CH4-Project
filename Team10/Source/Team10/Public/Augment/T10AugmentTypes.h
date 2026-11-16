@@ -8,6 +8,12 @@ namespace T10Augment
 {
 	// 한 번에 보여 주는 선택지 수
 	constexpr int32 OptionCount = 3;
+
+	// 보유 그룹 증강을 선택지 1칸에 넣을 확률
+	constexpr float OwnedGroupOptionChance = 0.5f;
+
+	// 마력 이자 최대 지급량
+	constexpr int32 ManaInterestMax = 50;
 }
 
 UENUM(BlueprintType)
@@ -25,11 +31,84 @@ enum class ET10AugmentGroup : uint8
 UENUM(BlueprintType)
 enum class ET10AugmentEffect : uint8
 {
-	None		UMETA(DisplayName = "None"),
-	TowerDamage	UMETA(DisplayName = "Tower Damage"),
-	KillMana	UMETA(DisplayName = "Kill Mana"),
-	BaseMaxHP	UMETA(DisplayName = "Base Max HP")
+	None				UMETA(DisplayName = "None"),
+
+	// 날씨
+	EnemySlow			UMETA(DisplayName = "Enemy Slow"),
+	Lightning			UMETA(DisplayName = "Lightning"),
+	HeatWave			UMETA(DisplayName = "Heat Wave"),
+
+	// 마력 획득
+	KillMana			UMETA(DisplayName = "Kill Mana"),
+	WaveReward			UMETA(DisplayName = "Wave Reward"),
+	ManaInterest		UMETA(DisplayName = "Mana Interest"),
+
+	// 타워
+	TowerDamage			UMETA(DisplayName = "Tower Damage"),
+	TowerAttackSpeed	UMETA(DisplayName = "Tower Attack Speed"),
+	TowerRange			UMETA(DisplayName = "Tower Range"),
+
+	// 뽑기 확률
+	SummonStar2Chance	UMETA(DisplayName = "Summon Star2 Chance"),
+	SummonStar3Chance	UMETA(DisplayName = "Summon Star3 Chance"),
+	SummonStar4Chance	UMETA(DisplayName = "Summon Star4 Chance"),
+
+	// 재소환
+	ResummonSafety		UMETA(DisplayName = "Resummon Safety"),
+	ResummonCost		UMETA(DisplayName = "Resummon Cost"),
+	ResummonJackpot		UMETA(DisplayName = "Resummon Jackpot"),
+
+	// 본진 수호
+	BaseMaxHP			UMETA(DisplayName = "Base Max HP"),
+	BaseRepair			UMETA(DisplayName = "Base Repair"),
+	BaseDamageReduction	UMETA(DisplayName = "Base Damage Reduction")
 };
+
+namespace T10Augment
+{
+	// 같은 그룹 보유 수에 따른 배율 (1개 1.0, 2개 1.2, 3개 1.5)
+	inline float GetSetMultiplier(int32 OwnedCount)
+	{
+		if (OwnedCount >= 3)
+		{
+			return 1.5f;
+		}
+		if (OwnedCount == 2)
+		{
+			return 1.2f;
+		}
+		return 1.0f;
+	}
+
+	inline FText GetGroupDisplayName(ET10AugmentGroup Group)
+	{
+		switch (Group)
+		{
+		case ET10AugmentGroup::Weather:		return FText::FromString(TEXT("날씨"));
+		case ET10AugmentGroup::Mana:		return FText::FromString(TEXT("마력 획득"));
+		case ET10AugmentGroup::Tower:		return FText::FromString(TEXT("타워"));
+		case ET10AugmentGroup::Summon:		return FText::FromString(TEXT("뽑기 확률"));
+		case ET10AugmentGroup::Resummon:	return FText::FromString(TEXT("재소환"));
+		case ET10AugmentGroup::Base:		return FText::FromString(TEXT("본진 수호"));
+		default:							return FText::GetEmpty();
+		}
+	}
+
+	// 카드 배경용 밝은 색 (검은 글씨가 잘 보이도록)
+	inline FLinearColor GetGroupColor(ET10AugmentGroup Group)
+	{
+		switch (Group)
+		{
+		case ET10AugmentGroup::Weather:		return FLinearColor(0.55f, 0.75f, 1.0f);
+		case ET10AugmentGroup::Mana:		return FLinearColor(1.0f, 0.85f, 0.4f);
+		case ET10AugmentGroup::Tower:		return FLinearColor(1.0f, 0.6f, 0.55f);
+		case ET10AugmentGroup::Summon:		return FLinearColor(0.8f, 0.65f, 1.0f);
+		case ET10AugmentGroup::Resummon:	return FLinearColor(0.6f, 0.9f, 0.6f);
+		case ET10AugmentGroup::Base:		return FLinearColor(0.85f, 0.75f, 0.6f);
+		default:							return FLinearColor::White;
+		}
+	}
+}
 
 USTRUCT(BlueprintType)
 struct FT10AugmentData : public FTableRowBase
@@ -51,7 +130,7 @@ struct FT10AugmentData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	ET10AugmentEffect Effect = ET10AugmentEffect::None;
 
-	// 0.15 = 15%
+	// 0.15 = 15%, 낙뢰는 3.0 = 타워 평균 공격력의 300%
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float Value = 0.0f;
 };
