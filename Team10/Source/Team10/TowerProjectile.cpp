@@ -50,6 +50,20 @@ void ATowerProjectile::InitializeProjectile(AEnemy* InTarget, float InDamage,
     DamageInstigator = InDamageInstigator;
 }
 
+void ATowerProjectile::InitializeSlow(float InRatio, float InDuration, float InChance)
+{
+    SlowRatio = FMath::IsFinite(InRatio) ? FMath::Clamp(InRatio, 0.0f, 1.0f) : 0.0f;
+    SlowDuration = FMath::IsFinite(InDuration) ? FMath::Max(0.0f, InDuration) : 0.0f;
+    SlowChance = FMath::IsFinite(InChance) ? FMath::Clamp(InChance, 0.0f, 1.0f) : 0.0f;
+}
+
+void ATowerProjectile::InitializeBurn(float InDamagePerSecond, float InDuration, float InChance)
+{
+    BurnDamagePerSecond = FMath::IsFinite(InDamagePerSecond) ? FMath::Max(0.0f, InDamagePerSecond) : 0.0f;
+    BurnDuration = FMath::IsFinite(InDuration) ? FMath::Max(0.0f, InDuration) : 0.0f;
+    BurnChance = FMath::IsFinite(InChance) ? FMath::Clamp(InChance, 0.0f, 1.0f) : 0.0f;
+}
+
 void ATowerProjectile::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
@@ -60,7 +74,7 @@ void ATowerProjectile::Tick(float DeltaTime)
     }
 
     AEnemy* TargetEnemy = Target.Get();
-    if (!IsValid(TargetEnemy) || TargetEnemy->IsActorBeingDestroyed() ||
+    if (!IsValid(TargetEnemy) || !TargetEnemy->IsAlive() ||
         !FMath::IsFinite(MoveSpeed) || MoveSpeed <= 0.0f)
     {
         Destroy();
@@ -98,10 +112,24 @@ void ATowerProjectile::HitTarget()
     SetActorTickEnabled(false);
 
     AEnemy* TargetEnemy = Target.Get();
-    if (IsValid(TargetEnemy) && !TargetEnemy->IsActorBeingDestroyed())
+    if (IsValid(TargetEnemy) && TargetEnemy->IsAlive())
     {
         UGameplayStatics::ApplyDamage(TargetEnemy, Damage,
             DamageInstigator.Get(), this, UDamageType::StaticClass());
+
+        if (IsValid(TargetEnemy) && TargetEnemy->IsAlive() &&
+            SlowRatio > 0.0f && SlowDuration > 0.0f && SlowChance > 0.0f &&
+            (SlowChance >= 1.0f || FMath::FRand() < SlowChance))
+        {
+            TargetEnemy->ApplySlow(SlowRatio, SlowDuration);
+        }
+        if (IsValid(TargetEnemy) && TargetEnemy->IsAlive() &&
+            BurnDamagePerSecond > 0.0f && BurnDuration > 0.0f && BurnChance > 0.0f &&
+            (BurnChance >= 1.0f || FMath::FRand() < BurnChance))
+        {
+            TargetEnemy->ApplyBurn(BurnDamagePerSecond, BurnDuration,
+                DamageInstigator.Get(), GetOwner());
+        }
     }
 
     Destroy();

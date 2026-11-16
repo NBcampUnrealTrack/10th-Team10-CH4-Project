@@ -25,12 +25,45 @@ public:
     UFUNCTION(BlueprintCallable, CallInEditor, Category = "Tower|Camera")
     void FaceCamera();
 
+    // The placement system calls this after validating and fixing the location.
+    UFUNCTION(BlueprintCallable, Category = "Tower|Placement")
+    void ConfirmPlacement();
+
+    UFUNCTION(BlueprintPure, Category = "Tower|Placement")
+    bool IsPlaced() const { return bIsPlaced; }
+
 protected:
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
 
     UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Tower|Camera")
     TObjectPtr<ACameraActor> FacingCamera;
+
+    // Enable only for towers that should already be active when the level starts.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Placement", meta = (ExposeOnSpawn = "true"))
+    bool bStartPlaced = false;
+
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Tower|Placement")
+    bool bIsPlaced = false;
+
+    // A zero ratio or duration disables slow. Ratio 0.3 means 30% slower.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Debuff", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float SlowRatio = 0.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Debuff", meta = (ClampMin = "0.0"))
+    float SlowDuration = 0.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Debuff", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float SlowChance = 1.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Debuff|Burn", meta = (ClampMin = "0.0"))
+    float BurnDamagePerSecond = 0.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Debuff|Burn", meta = (ClampMin = "0.0"))
+    float BurnDuration = 0.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Debuff|Burn", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float BurnChance = 1.0f;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tower")
     TObjectPtr<USceneComponent> SceneRoot;
@@ -66,6 +99,7 @@ protected:
 
 private:
     void TryAttack();
+    void StartAttackTimer();
 
     AEnemy* FindTarget() const;
 

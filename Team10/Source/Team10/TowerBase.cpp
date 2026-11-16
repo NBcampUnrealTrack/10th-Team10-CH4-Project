@@ -83,7 +83,7 @@ void ATowerBase::FaceCamera()
 
 void ATowerBase::TryAttack()
 {
-    if (!ProjectileClass)
+    if (!bIsPlaced || !ProjectileClass)
     {
         return;
     }
@@ -105,6 +105,8 @@ void ATowerBase::TryAttack()
     }
 
     Projectile->InitializeProjectile(Target, AttackDamage, GetInstigatorController());
+    Projectile->InitializeSlow(SlowRatio, SlowDuration, SlowChance);
+    Projectile->InitializeBurn(BurnDamagePerSecond, BurnDuration, BurnChance);
     Projectile->FinishSpawning(SpawnTransform);
 }
 
@@ -113,9 +115,10 @@ AEnemy* ATowerBase::FindTarget() const
     AEnemy* ClosestEnemy = nullptr;
     float ClosestDistanceSquared = TNumericLimits<float>::Max();
 
-    for (AEnemy* Enemy : GetEnemiesInRange())
+    for (const TWeakObjectPtr<AEnemy>& EnemyPointer : EnemiesInRange)
     {
-        if (!IsValid(Enemy) ||
+        AEnemy* Enemy = EnemyPointer.Get();
+        if (!IsValid(Enemy) || !Enemy->IsAlive() ||
             !AttackRange->IsOverlappingActor(Enemy))
         {
             continue;
@@ -179,6 +182,36 @@ void ATowerBase::BeginPlay()
         {
             EnemiesInRange.Add(TWeakObjectPtr<AEnemy>(Enemy));
         }
+    }
+
+    if (bStartPlaced || bIsPlaced)
+    {
+        bIsPlaced = true;
+        StartAttackTimer();
+    }
+}
+
+void ATowerBase::ConfirmPlacement()
+{
+    if (IsActorBeingDestroyed())
+    {
+        return;
+    }
+
+    bIsPlaced = true;
+    FaceCamera();
+    if (HasActorBegunPlay())
+    {
+        StartAttackTimer();
+    }
+}
+
+void ATowerBase::StartAttackTimer()
+{
+    // Repeated confirmation must not reset the attack cooldown.
+    if (GetWorldTimerManager().IsTimerActive(AttackTimerHandle))
+    {
+        return;
     }
 
     GetWorldTimerManager().SetTimer(
