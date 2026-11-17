@@ -12,6 +12,8 @@
 #include "PaperFlipbookComponent.h"
 #include "Components/SplineComponent.h"
 
+#include "GameMode/T10GameModeBase.h"
+#include "GameState/T10GameStateBase.h"
 // Sets default values
 
 
@@ -45,6 +47,14 @@ void AEnemy::BeginPlay()
 {
     // BP에서 지정한 최대 체력을 기준으로 초기화
     MaxHp = FMath::Max(1.0f, MaxHp);
+
+    // 시간대 (오후: 적 체력 +10% 등) 배율 적용
+    if (const AT10GameStateBase* GS = GetWorld()->GetGameState<AT10GameStateBase>())
+    {
+        MaxHp *= GS->GetEnemyHPMultiplier();
+        MoveSpeedMultiplier = GS->GetEnemyMoveSpeedMultiplier();
+    }
+
     CurrentHp = MaxHp;
 
     Super::BeginPlay();
@@ -65,7 +75,7 @@ float AEnemy::TakeDamage(
     AActor* DamageCauser
 )
 {
-    if (CurrentHp <= 0.0f ||
+    if (!IsAlive() ||
         !FMath::IsFinite(DamageAmount) ||
         DamageAmount <= 0.0f)
     {
@@ -93,6 +103,12 @@ float AEnemy::TakeDamage(
     if (CurrentHp <= 0.0f)
     {
         SetActorTickEnabled(false);
+
+        if (AT10GameModeBase* GM = GetWorld()->GetAuthGameMode<AT10GameModeBase>())
+        {
+            GM->NotifyEnemyKilled(ManaReward);
+        }
+
         Destroy();
     }
 
@@ -146,6 +162,10 @@ void AEnemy::Tick(float DeltaTime)
     {
         SetActorTickEnabled(false);
 
+        if (AT10GameModeBase* GM = GetWorld()->GetAuthGameMode<AT10GameModeBase>())
+        {
+            GM->NotifyEnemyReachedBase(BaseDamage);
+        }
         // 기지 피해 처리는 나중에 이 위치에 추가합니다.
         Destroy();
     }
@@ -286,7 +306,7 @@ float AEnemy::GetCurrentSlowRatio() const
 float AEnemy::CalculateMoveSpeed(float SlowRatio) const
 {
     const float BaseSpeed = FMath::IsFinite(MoveSpeed) ? FMath::Max(0.0f, MoveSpeed) : 0.0f;
-    return BaseSpeed * (1.0f - SlowRatio);
+    return BaseSpeed * MoveSpeedMultiplier * (1.0f - SlowRatio);
 }
 
 float AEnemy::GetEffectiveMoveSpeed() const

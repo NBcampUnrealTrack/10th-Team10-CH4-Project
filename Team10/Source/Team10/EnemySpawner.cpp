@@ -10,6 +10,9 @@
 #include "Components/SplineComponent.h"
 #include "Engine/World.h"
 
+#include "GameMode/T10GameModeBase.h"
+#include "GameState/T10GameStateBase.h"
+
 AEnemySpawner::AEnemySpawner()
 {
     PrimaryActorTick.bCanEverTick = false;
@@ -30,7 +33,34 @@ void AEnemySpawner::BeginPlay()
         return;
     }
 
-    ScheduleNextWave(InitialDelay);
+    // 웨이브 시작은 GameMode가 결정. InWave가 되면 스폰. (InWave -> 웨이브가 진행 중인 상태. T10GamePhase.h에 정의되어 있음)
+    if (AT10GameStateBase* GS = GetWorld()->GetGameState<AT10GameStateBase>())
+    {
+        GS->OnPhaseChanged.AddDynamic(this, &AEnemySpawner::HandlePhaseChanged);
+    }
+}
+
+// 웨이브 시작 신호를 받는 함수
+// GameState의 단계가 바뀔 때마다 (Preparing, InWave, AugmentSelect, Victory, Defeat) 이 함수가 자동으로 불린다.
+// BeginPlay() 에 구독 되어 있음
+void AEnemySpawner::HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)
+{
+    // 게임 상태가 바뀔 때마다 InWave가 아니면 무시
+    if (NewPhase != ET10GamePhase::InWave)
+    {
+        return;
+    }
+
+    // GameState에서 지금 몇 웨이브인지 읽어서 그 웨이브를 스폰 
+    if (const AT10GameStateBase* GS = GetWorld()->GetGameState<AT10GameStateBase>())
+    {
+        StartWave(GS->GetCurrentWave());
+    }
+}
+
+AT10GameModeBase* AEnemySpawner::GetT10GameMode() const
+{
+    return GetWorld()->GetAuthGameMode<AT10GameModeBase>();
 }
 
 bool AEnemySpawner::ValidateSettings() const
@@ -135,44 +165,37 @@ bool AEnemySpawner::ValidateSettings() const
     return true;
 }
 
-void AEnemySpawner::ScheduleNextWave(float Delay)
-{
-    GetWorldTimerManager().ClearTimer(WaveTimerHandle);
-
-    if (Delay > 0.0f)
-    {
-        GetWorldTimerManager().SetTimer(
-            WaveTimerHandle,
-            this,
-            &AEnemySpawner::StartNextWave,
-            Delay,
-            false
-        );
-    }
-    else
-    {
-        WaveTimerHandle = GetWorldTimerManager().SetTimerForNextTick(
-            this,
-            &AEnemySpawner::StartNextWave
-        );
-    }
-}
-
-void AEnemySpawner::StartNextWave()
+// 웨이브를 시작하는 함수
+void AEnemySpawner::StartWave(int32 WaveNumber)
 {
     if (bStopped)
     {
         return;
     }
 
-    ++CurrentWaveIndex;
+    // WaveNumber는 실제 웨이브 단계를 나타내기 때문에
+    // 인덱스값에 저장하기 위해 1를 빼준다
+    // Wave Index랑 WaveNumber를 분리해서 저장해둔 이유는 사용하는 곳이 다르기 때문
+    // 웨이브 인덱스 -> 배열 접근을 위한 것. 스포너 내부에서 사용
+    // 웨이브 숫자 -> 사람, 다른 시스템과 소통. 로그, BP 이벤트 등에서 사용
+    CurrentWaveIndex = WaveNumber - 1;
 
+    // 웨이브 데이터가 비어 있어도 게임이 멈추지 않고 그 웨이브를 건너뛰게 만드는 함수
+    // 즉 20개의 웨이브 중 10단계 웨이브가 존재하지 않는다면
+    // 10단계 웨이브가 존재하지 않는다는 로그를 띄운 뒤 다음 웨이브로 바로 이동
+    // 스폰 종료는 AT10GameModeBase에 있는 NotifySpawnFinished() 함수를 통해 처리
     if (!Waves.IsValidIndex(CurrentWaveIndex))
     {
+        UE_LOG(LogTemp, Warning, TEXT("EnemySpawner: Wave %d No Data"), WaveNumber);
+        if (AT10GameModeBase* GM = GetT10GameMode())
+        {
+            GM->NotifySpawnFinished();
+        }
+
         return;
     }
 
-    CurrentWaveNumber = CurrentWaveIndex + 1;
+    CurrentWaveNumber = WaveNumber;
     CurrentGroupIndex = 0;
 
     bAllGroupsSpawned = false;
@@ -206,6 +229,12 @@ void AEnemySpawner::StartCurrentGroup()
     if (!Wave.SpawnGroups.IsValidIndex(CurrentGroupIndex))
     {
         bAllGroupsSpawned = true;
+
+        if (AT10GameModeBase* GM = GetT10GameMode())
+        {
+            GM->NotifySpawnFinished();
+        }
+
         CheckWaveComplete();
         return;
     }
@@ -349,6 +378,11 @@ void AEnemySpawner::RegisterEnemy(AEnemy* Enemy)
     ActiveEnemies.Add(EnemyKey);
     AliveEnemyCount = ActiveEnemies.Num();
 
+    if (AT10GameModeBase* GM = GetT10GameMode())
+    {
+        GM->NotifyEnemySpawned();
+    }
+
     Enemy->OnDestroyed.AddUniqueDynamic(
         this,
         &AEnemySpawner::HandleEnemyDestroyed
@@ -391,12 +425,6 @@ void AEnemySpawner::CheckWaveComplete()
     // 완료 이벤트나 다음 웨이브 타이머가 중복 실행되는 것을 방지
     bWaitingForNextWave = true;
 
-    const bool bIsLastWave =
-        CurrentWaveIndex == Waves.Num() - 1;
-
-    const float Delay =
-        Waves[CurrentWaveIndex].NextWaveDelay;
-
     UE_LOG(
         LogTemp,
         Log,
@@ -406,22 +434,10 @@ void AEnemySpawner::CheckWaveComplete()
 
     OnWaveCompleted(CurrentWaveNumber);
 
-    if (bStopped)
+    if (CurrentWaveIndex == Waves.Num() - 1)
     {
-        return;
-    }
-
-    if (bIsLastWave)
-    {
-        bStopped = true;
-
-        UE_LOG(LogTemp, Log, TEXT("All waves completed."));
-
         OnAllWavesCompleted();
-        return;
     }
-
-    ScheduleNextWave(Delay);
 }
 
 void AEnemySpawner::StopSpawner(const FString& Reason)

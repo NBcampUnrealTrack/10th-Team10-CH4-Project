@@ -71,6 +71,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement", meta = (ClampMin = "0.0"))
 	float MoveSpeed = 200.0f;
 
+    // 추가
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Reward", meta = (ClampMin = "0"))
+    int32 ManaReward = 0;
+
+    // 추가
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Reward", meta = (ClampMin = "0"))
+    int32 BaseDamage = 0;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	FRotator SpriteRotationOffset = FRotator::ZeroRotator;
 
@@ -96,6 +104,8 @@ private:
 
 	void UpdatePathTransform();
 
+    // 추가
+    float MoveSpeedMultiplier = 1.0f; // 스폰 시 시간대 배율 저장
 public:	
 
 	virtual float TakeDamage(
