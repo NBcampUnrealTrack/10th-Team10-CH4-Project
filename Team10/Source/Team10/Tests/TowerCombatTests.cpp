@@ -9,6 +9,9 @@
 #include "Engine/GameInstance.h"
 #include "Components/SphereComponent.h"
 #include "UObject/UnrealType.h"
+#include "Camera/CameraActor.h"
+#include "PaperSpriteComponent.h"
+#include "Paper2DModule.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTowerCombatTest, "Team10.Combat.PlacementAndSlow",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -43,6 +46,40 @@ bool FTowerCombatTest::RunTest(const FString& Parameters)
     Tower->ConfirmPlacement();
     TestTrue(TEXT("Placement confirmation is repeatable"), Tower->IsPlaced());
     TestTrue(TEXT("Confirmation preserves location"), Tower->GetActorLocation().Equals(Location));
+
+    ACameraActor* FacingCamera = World->SpawnActor<ACameraActor>();
+    const FRotator OriginalRotation = Tower->GetActorRotation();
+    FindFProperty<FObjectPropertyBase>(ATowerBase::StaticClass(), TEXT("FacingTarget"))
+        ->SetObjectPropertyValue_InContainer(Tower, FacingCamera);
+    FacingCamera->SetActorLocation(Location + FVector(500.0f, 300.0f, 700.0f));
+    Tower->SetActorRotation(FRotator(10.0f, 0.0f, 15.0f));
+    Tower->FaceCamera();
+    TestTrue(TEXT("Facing camera preserves pitch"), FMath::IsNearlyEqual(Tower->GetActorRotation().Pitch, 10.0f));
+    TestTrue(TEXT("Facing camera preserves roll"), FMath::IsNearlyEqual(Tower->GetActorRotation().Roll, 15.0f));
+    FacingCamera->SetActorLocation(Location + FVector(-500.0f, 300.0f, 900.0f));
+    Tower->Tick(0.016f);
+    FVector SpriteNormal = Tower->FindComponentByClass<UPaperSpriteComponent>()
+        ->GetComponentTransform().TransformVectorNoScale(PaperAxisZ);
+    SpriteNormal.Z = 0.0f;
+    FVector ToCamera = FacingCamera->GetActorLocation() - Location;
+    ToCamera.Z = 0.0f;
+    TestTrue(TEXT("Placed tower follows camera yaw"),
+        FVector::DotProduct(SpriteNormal.GetSafeNormal(), ToCamera.GetSafeNormal()) > 0.999f);
+    TestTrue(TEXT("Facing camera preserves position"), Tower->GetActorLocation().Equals(Location));
+    FindFProperty<FObjectPropertyBase>(ATowerBase::StaticClass(), TEXT("FacingTarget"))
+        ->SetObjectPropertyValue_InContainer(Tower, nullptr);
+    Tower->SetActorRotation(OriginalRotation);
+    FacingCamera->Destroy();
+
+    // Horizontal range ignores height above and below the tower.
+    const FVector OriginalEnemyLocation = Enemy->GetActorLocation();
+    Enemy->SetActorLocation(Location + FVector(Tower->GetEffectiveAttackRadius() - 1.0f, 0.0f, 10000.0f));
+    TestTrue(TEXT("Horizontal range includes a high target"), Tower->IsInAttackRange(Enemy));
+    Enemy->SetActorLocation(Location + FVector(Tower->GetEffectiveAttackRadius() + 1.0f, 0.0f, 0.0f));
+    TestFalse(TEXT("Horizontal range rejects targets beyond radius"), Tower->IsInAttackRange(Enemy));
+    Enemy->SetActorLocation(Location + FVector(0.0f, 0.0f, -10000.0f));
+    TestTrue(TEXT("Horizontal range ignores vertical distance"), Tower->IsInAttackRange(Enemy));
+    Enemy->SetActorLocation(OriginalEnemyLocation);
 
     // A tower confirmed before BeginPlay must retain that state.
     ATowerBase* DeferredTower = World->SpawnActorDeferred<ATowerBase>(

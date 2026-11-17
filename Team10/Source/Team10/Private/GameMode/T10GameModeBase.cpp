@@ -36,8 +36,14 @@ void AT10GameModeBase::BeginPlay()
 	GS->SetPhase(bAugmentAtStart ? ET10GamePhase::AugmentSelect : ET10GamePhase::Preparing);
 }
 
-// 웨이브 시작 버튼
-// UI 연결 필요
+void AT10GameModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(AutoWaveStartTimerHandle);
+	GetWorldTimerManager().ClearTimer(ManaRegenTimerHandle);
+	Super::EndPlay(EndPlayReason);
+}
+
+// May also be called manually to skip the preparation countdown.
 void AT10GameModeBase::RequestStartWave()
 {
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
@@ -46,6 +52,7 @@ void AT10GameModeBase::RequestStartWave()
 		return;
 	}
 
+	GetWorldTimerManager().ClearTimer(AutoWaveStartTimerHandle);
 	bIsSpawnFinished = false;
 	GS->SetRemainingEnemyCount(0);
 	GS->SetWave(GS->GetCurrentWave() + 1);
@@ -301,6 +308,15 @@ void AT10GameModeBase::SetupTimeOfDay()
 // 단계 변경 시 마력 충전 타이머 On/Off
 void AT10GameModeBase::HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)
 {
+	GetWorldTimerManager().ClearTimer(AutoWaveStartTimerHandle);
+	if (NewPhase == ET10GamePhase::Preparing)
+	{
+		// Defer the transition so all phase listeners finish before InWave fires.
+		GetWorldTimerManager().SetTimer(
+			AutoWaveStartTimerHandle, this, &AT10GameModeBase::RequestStartWave,
+			FMath::Max(0.01f, AutoWaveStartDelay), false);
+	}
+
 	if (NewPhase == ET10GamePhase::InWave)
 	{
 		GetWorldTimerManager().SetTimer(

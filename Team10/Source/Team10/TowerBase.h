@@ -6,7 +6,6 @@
 #include "Augment/T10AugmentTypes.h"
 #include "TowerBase.generated.h"
 
-class ACameraActor;
 class AEnemy;
 class ATowerProjectile;
 class USceneComponent;
@@ -21,8 +20,9 @@ class TEAM10_API ATowerBase : public AActor
 
 public:
     ATowerBase();
+    virtual void Tick(float DeltaSeconds) override;
 
-    // Face the assigned camera using yaw only, preserving location, pitch and roll.
+    // Face the target actor using yaw only. Function name retained for existing Blueprint calls.
     UFUNCTION(BlueprintCallable, CallInEditor, Category = "Tower|Camera")
     void FaceCamera();
 
@@ -45,12 +45,19 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Tower|Attack")
     void RefreshAttackRange();
 
+    UFUNCTION(BlueprintPure, Category = "Tower|Attack")
+    bool IsInAttackRange(const AActor* Target) const;
+
 protected:
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
 
     UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Tower|Camera")
-    TObjectPtr<ACameraActor> FacingCamera;
+    TObjectPtr<AActor> FacingTarget;
+
+    // Automatically resolves the level actor for newly summoned towers.
+    UPROPERTY(EditDefaultsOnly, Category = "Tower|Camera")
+    TSoftClassPtr<AActor> FacingTargetClass;
 
     // Enable only for towers that should already be active when the level starts.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Placement", meta = (ExposeOnSpawn = "true"))
@@ -87,9 +94,11 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tower")
     TObjectPtr<USphereComponent> AttackRange;
 
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Attack",
         meta = (ClampMin = "1.0"))
-    float AttackRadius = 300.0f;
+    float AttackRadius = 450.0f;
+
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Attack",
         meta = (ClampMin = "0.0"))
