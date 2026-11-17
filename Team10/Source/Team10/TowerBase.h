@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "TimerManager.h"
+#include "Augment/T10AugmentTypes.h"
 #include "TowerBase.generated.h"
 
 class ACameraActor;
@@ -31,6 +32,18 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "Tower|Placement")
     bool IsPlaced() const { return bIsPlaced; }
+
+    UFUNCTION(BlueprintPure, Category = "Tower|Attack")
+    float GetEffectiveAttackDamage() const;
+
+    UFUNCTION(BlueprintPure, Category = "Tower|Attack")
+    float GetEffectiveAttackInterval() const;
+
+    UFUNCTION(BlueprintPure, Category = "Tower|Attack")
+    float GetEffectiveAttackRadius() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Tower|Attack")
+    void RefreshAttackRange();
 
 protected:
     virtual void OnConstruction(const FTransform& Transform) override;
@@ -100,6 +113,9 @@ protected:
 private:
     void TryAttack();
     void StartAttackTimer();
+
+    UFUNCTION()
+    void HandleAugmentAcquired(const FT10AugmentData& Augment, int32 GroupCount);
 
     AEnemy* FindTarget() const;
 

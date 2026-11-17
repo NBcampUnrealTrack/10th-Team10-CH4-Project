@@ -18,7 +18,10 @@ class TEAM10_API AEnemy : public APawn
 	GENERATED_BODY()
 
 public:
-	AEnemy();
+    AEnemy();
+
+    UFUNCTION(BlueprintPure, Category = "Enemy|Type")
+    bool IsBoss() const { return bIsBoss; }
 
     void SetPath(AEnemyPath* InPath);
 
@@ -49,6 +52,9 @@ public:
     float GetMaxHp() const { return MaxHp; }
 
 protected:
+    // Enable in boss Blueprint defaults. No spawner changes required.
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Type")
+    bool bIsBoss = false;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void BeginPlay() override;
 
