@@ -59,17 +59,17 @@ ATowerBase* ATowerSummoner::SummonTower(const FTransform& SpawnTransform)
     const int32 Roll = FMath::RandRange(1, 100);
     ETowerSummonRarity Rarity;
     const TArray<TSubclassOf<ATowerBase>>* Pool;
-    if (Roll <= 55)
+    if (Roll <= 60)
     {
         Rarity = ETowerSummonRarity::Normal;
         Pool = &NormalTowers;
     }
-    else if (Roll <= 80)
+    else if (Roll <= 88)
     {
         Rarity = ETowerSummonRarity::Rare;
         Pool = &RareTowers;
     }
-    else if (Roll <= 95)
+    else if (Roll <= 98)
     {
         Rarity = ETowerSummonRarity::Epic;
         Pool = &EpicTowers;
