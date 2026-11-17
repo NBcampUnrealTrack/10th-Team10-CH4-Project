@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "TimerManager.h"
+#include "GameMode/T10GameModeBase.h"
 #include "EnemySpawner.generated.h"
 
 class AEnemy;
@@ -98,16 +99,23 @@ protected:
 private:
     bool ValidateSettings() const;
 
-    void ScheduleNextWave(float Delay);
-    void StartNextWave();
+    // 삭제 void StartNextWave();
+    // 삭제 void ScheduleNextWave(float Delay);
     void StartCurrentGroup();
     void SpawnNextEnemy();
     void CheckWaveComplete();
-
     void StopSpawner(const FString& Reason);
+
+    void StartWave(int32 WaveNumber);
 
     UFUNCTION()
     void HandleEnemyDestroyed(AActor* DestroyedActor);
+
+    // 추가 
+    UFUNCTION()
+    void HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase);
+    // 추가 
+    AT10GameModeBase* GetT10GameMode() const;
 
     int32 CurrentWaveIndex = INDEX_NONE;
     int32 CurrentGroupIndex = 0;
