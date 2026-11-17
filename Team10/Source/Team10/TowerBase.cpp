@@ -1,4 +1,5 @@
 #include "TowerBase.h"
+#include "Augment/T10AugmentSubsystem.h"
 
 #include "Enemy/Enemy.h"
 #include "Camera/CameraActor.h"
@@ -83,6 +84,12 @@ void ATowerBase::FaceCamera()
 
 void ATowerBase::TryAttack()
 {
+    // Retry even without a target, using the latest attack speed each time.
+    GetWorldTimerManager().ClearTimer(AttackTimerHandle);
+    if (bIsPlaced && !IsActorBeingDestroyed())
+    {
+        StartAttackTimer();
+    }
     if (!bIsPlaced || !ProjectileClass)
     {
         return;
@@ -104,7 +111,7 @@ void ATowerBase::TryAttack()
         return;
     }
 
-    Projectile->InitializeProjectile(Target, AttackDamage, GetInstigatorController());
+    Projectile->InitializeProjectile(Target, GetEffectiveAttackDamage(), GetInstigatorController());
     Projectile->InitializeSlow(SlowRatio, SlowDuration, SlowChance);
     Projectile->InitializeBurn(BurnDamagePerSecond, BurnDuration, BurnChance);
     Projectile->FinishSpawning(SpawnTransform);
@@ -153,6 +160,11 @@ void ATowerBase::BeginPlay()
 {
     Super::BeginPlay();
 
+    if (UT10AugmentSubsystem* Augments = GetWorld()->GetSubsystem<UT10AugmentSubsystem>())
+    {
+        Augments->OnAugmentAcquired.AddUniqueDynamic(this, &ATowerBase::HandleAugmentAcquired);
+    }
+
     FaceCamera();
 
     AttackRange->OnComponentBeginOverlap.AddUniqueDynamic(
@@ -165,7 +177,7 @@ void ATowerBase::BeginPlay()
         &ATowerBase::HandleRangeEndOverlap
     );
 
-    AttackRange->SetSphereRadius(FMath::Max(1.0f, AttackRadius));
+    RefreshAttackRange();
 
     // 포탑이 생성될 때 이미 범위 안에 있던 적도 수집
     AttackRange->UpdateOverlaps();
@@ -218,8 +230,8 @@ void ATowerBase::StartAttackTimer()
         AttackTimerHandle,
         this,
         &ATowerBase::TryAttack,
-        FMath::Max(0.01f, AttackInterval),
-        true
+        GetEffectiveAttackInterval(),
+        false
     );
 }
 
@@ -292,7 +304,54 @@ void ATowerBase::EndPlay(
     const EEndPlayReason::Type EndPlayReason)
 {
     GetWorldTimerManager().ClearTimer(AttackTimerHandle);
+    if (UT10AugmentSubsystem* Augments = GetWorld()->GetSubsystem<UT10AugmentSubsystem>())
+    {
+        Augments->OnAugmentAcquired.RemoveDynamic(this, &ATowerBase::HandleAugmentAcquired);
+    }
 
     Super::EndPlay(EndPlayReason);
 }
 
+
+float ATowerBase::GetEffectiveAttackDamage() const
+{
+    const UT10AugmentSubsystem* Augments = GetWorld() ? GetWorld()->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
+    const float Bonus = Augments ? Augments->GetEffectValue(ET10AugmentEffect::TowerDamage) : 0.0f;
+    return FMath::Max(0.0f, AttackDamage * (1.0f + Bonus));
+}
+
+float ATowerBase::GetEffectiveAttackInterval() const
+{
+    const UT10AugmentSubsystem* Augments = GetWorld() ? GetWorld()->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
+    const float Bonus = Augments ? Augments->GetEffectValue(ET10AugmentEffect::TowerAttackSpeed) : 0.0f;
+    return FMath::Max(0.01f, AttackInterval / FMath::Max(0.01f, 1.0f + Bonus));
+}
+
+float ATowerBase::GetEffectiveAttackRadius() const
+{
+    const UT10AugmentSubsystem* Augments = GetWorld() ? GetWorld()->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
+    const float Bonus = Augments ? Augments->GetEffectValue(ET10AugmentEffect::TowerRange) : 0.0f;
+    return FMath::Max(1.0f, AttackRadius * (1.0f + Bonus));
+}
+
+void ATowerBase::RefreshAttackRange()
+{
+    AttackRange->SetSphereRadius(GetEffectiveAttackRadius(), true);
+    AttackRange->UpdateOverlaps();
+    EnemiesInRange.Reset();
+    TArray<AActor*> Actors;
+    AttackRange->GetOverlappingActors(Actors, AEnemy::StaticClass());
+    for (AActor* Actor : Actors)
+    {
+        if (AEnemy* Enemy = Cast<AEnemy>(Actor))
+        {
+            EnemiesInRange.Add(TWeakObjectPtr<AEnemy>(Enemy));
+        }
+    }
+}
+
+void ATowerBase::HandleAugmentAcquired(const FT10AugmentData& Augment, int32 GroupCount)
+{
+    // Any acquisition can change set multipliers.
+    RefreshAttackRange();
+}
