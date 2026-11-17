@@ -168,6 +168,8 @@ void AT10GameModeBase::HandleWaveCleared()
 		return;
 	}
 
+	GS->AddMana(WaveClearMana);
+
 	const int32 ClearedWave = GS->GetCurrentWave();
 
 	if (ClearedWave >= GS->GetMaxWave())
