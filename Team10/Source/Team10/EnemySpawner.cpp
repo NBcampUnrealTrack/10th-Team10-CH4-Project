@@ -48,6 +48,8 @@ void AEnemySpawner::HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase Old
     // 게임 상태가 바뀔 때마다 InWave가 아니면 무시
     if (NewPhase != ET10GamePhase::InWave)
     {
+        // 웨이브 중이 아니면 진행 중인 스폰 중단 (쯩강 선택, 승패 등)
+        GetWorldTimerManager().ClearTimer(SpawnTimerHandle);
         return;
     }
 
@@ -266,6 +268,12 @@ void AEnemySpawner::StartCurrentGroup()
 
 void AEnemySpawner::SpawnNextEnemy()
 {
+    const AT10GameStateBase* GS = GetWorld()->GetGameState<AT10GameStateBase>();
+    if (!GS || GS->GetPhase() != ET10GamePhase::InWave)
+    {
+        return;
+    }
+
     if (bStopped || !Waves.IsValidIndex(CurrentWaveIndex))
     {
         return;
