@@ -40,16 +40,16 @@ public:
 
 protected:
     // Register tower Blueprints with Start Placed disabled. Duplicate entries are ignored.
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Summon", meta = (DisplayName = "Normal Towers (55%)"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Summon", meta = (DisplayName = "Normal Towers (60%)"))
     TArray<TSubclassOf<ATowerBase>> NormalTowers;
 
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Summon", meta = (DisplayName = "Rare Towers (25%)"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Summon", meta = (DisplayName = "Rare Towers (28%)"))
     TArray<TSubclassOf<ATowerBase>> RareTowers;
 
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Summon", meta = (DisplayName = "Epic Towers (15%)"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Summon", meta = (DisplayName = "Epic Towers (10%)"))
     TArray<TSubclassOf<ATowerBase>> EpicTowers;
 
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Summon", meta = (DisplayName = "Legendary Towers (5%)"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tower|Summon", meta = (DisplayName = "Legendary Towers (2%)"))
     TArray<TSubclassOf<ATowerBase>> LegendaryTowers;
 
 private:
