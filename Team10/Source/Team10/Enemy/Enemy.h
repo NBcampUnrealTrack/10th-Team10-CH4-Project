@@ -18,7 +18,10 @@ class TEAM10_API AEnemy : public APawn
 	GENERATED_BODY()
 
 public:
-	AEnemy();
+    AEnemy();
+
+    UFUNCTION(BlueprintPure, Category = "Enemy|Type")
+    bool IsBoss() const { return bIsBoss; }
 
     void SetPath(AEnemyPath* InPath);
 
@@ -49,6 +52,9 @@ public:
     float GetMaxHp() const { return MaxHp; }
 
 protected:
+    // Enable in boss Blueprint defaults. No spawner changes required.
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Type")
+    bool bIsBoss = false;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void BeginPlay() override;
 
@@ -70,6 +76,14 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement", meta = (ClampMin = "0.0"))
 	float MoveSpeed = 200.0f;
+
+    // 추가
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Reward", meta = (ClampMin = "0"))
+    int32 ManaReward = 0;
+
+    // 추가
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Enemy|Reward", meta = (ClampMin = "0"))
+    int32 BaseDamage = 0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
 	FRotator SpriteRotationOffset = FRotator::ZeroRotator;
@@ -96,6 +110,8 @@ private:
 
 	void UpdatePathTransform();
 
+    // 추가
+    float MoveSpeedMultiplier = 1.0f; // 스폰 시 시간대 배율 저장
 public:	
 
 	virtual float TakeDamage(

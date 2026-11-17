@@ -92,11 +92,16 @@ private:
 
 #pragma region Mana
 private:
+	UFUNCTION()
 	void HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase);
+	UFUNCTION()
 	void HandleManaRegenTick();
 
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
 	int32 ManaPerSecond = 0;
+
+	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
+	int32 WaveClearMana = 0;
 
 	FTimerHandle ManaRegenTimerHandle;
 #pragma endregion

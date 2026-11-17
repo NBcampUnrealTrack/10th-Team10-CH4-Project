@@ -143,6 +143,8 @@ private:
 	void SetTimeOfDay(ET10TimeOfDay NewTimeOfDay, const FT10TimeOfDayData& NewData);
 	void MarkWaveStart();
 
+public:
+
 	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
 	ET10GamePhase Phase = ET10GamePhase::None;
 
