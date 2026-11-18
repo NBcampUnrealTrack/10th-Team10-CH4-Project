@@ -1,5 +1,6 @@
 #include "TowerSummoner.h"
 
+#include "Augment/T10AugmentSubsystem.h"
 #include "TowerBase.h"
 #include "Engine/World.h"
 #include "Templates/UnrealTemplate.h"
@@ -56,20 +57,21 @@ ATowerBase* ATowerSummoner::SummonTower(const FTransform& SpawnTransform)
 
     // Also block reentrant requests from a tower's construction script or BeginPlay.
     TGuardValue<bool> SummoningGuard(bSummoning, true);
-    const int32 Roll = FMath::RandRange(1, 100);
+    const UT10AugmentSubsystem* Augments = GetWorld()->GetSubsystem<UT10AugmentSubsystem>();
+    const int32 Star = (Augments ? Augments : GetDefault<UT10AugmentSubsystem>())->RollSummonStar();
     ETowerSummonRarity Rarity;
     const TArray<TSubclassOf<ATowerBase>>* Pool;
-    if (Roll <= 60)
+    if (Star == 1)
     {
         Rarity = ETowerSummonRarity::Normal;
         Pool = &NormalTowers;
     }
-    else if (Roll <= 88)
+    else if (Star == 2)
     {
         Rarity = ETowerSummonRarity::Rare;
         Pool = &RareTowers;
     }
-    else if (Roll <= 98)
+    else if (Star == 3)
     {
         Rarity = ETowerSummonRarity::Epic;
         Pool = &EpicTowers;

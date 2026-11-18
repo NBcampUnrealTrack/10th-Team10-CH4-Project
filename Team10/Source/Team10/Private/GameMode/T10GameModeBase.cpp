@@ -32,7 +32,6 @@ void AT10GameModeBase::BeginPlay()
 	GS->InitBaseHP(InitialBaseHP);
 	GS->InitMana(InitialMana);
 	GS->SetRemainingEnemyCount(0);
-	GS->MarkWaveStart();
 	GS->SetPhase(bAugmentAtStart ? ET10GamePhase::AugmentSelect : ET10GamePhase::Preparing);
 }
 
@@ -56,6 +55,7 @@ void AT10GameModeBase::RequestStartWave()
 	bIsSpawnFinished = false;
 	GS->SetRemainingEnemyCount(0);
 	GS->SetWave(GS->GetCurrentWave() + 1);
+	GS->MarkWaveStart();
 	GS->SetPhase(ET10GamePhase::InWave);
 }
 

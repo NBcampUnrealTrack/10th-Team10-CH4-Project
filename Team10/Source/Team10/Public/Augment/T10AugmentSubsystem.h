@@ -40,6 +40,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "T10|Augment")
 	float GetEffectValue(ET10AugmentEffect Effect) const;
 
+	UFUNCTION(BlueprintCallable, Category = "T10|Augment")
+	int32 RollSummonStar() const;
+
 	UFUNCTION(BlueprintPure, Category = "T10|Augment")
 	int32 GetOwnedCountInGroup(ET10AugmentGroup Group) const;
 

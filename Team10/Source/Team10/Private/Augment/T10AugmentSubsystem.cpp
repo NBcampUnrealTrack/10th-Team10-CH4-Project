@@ -218,6 +218,28 @@ float UT10AugmentSubsystem::GetEffectValue(ET10AugmentEffect Effect) const
 	return Total;
 }
 
+int32 UT10AugmentSubsystem::RollSummonStar() const
+{
+	// Higher-star bonuses use the remaining 1-star probability.
+	const float Star4Chance = 0.02f + GetEffectValue(ET10AugmentEffect::SummonStar4Chance);
+	const float Star3Chance = 0.10f + GetEffectValue(ET10AugmentEffect::SummonStar3Chance);
+	const float Star2Chance = 0.28f + GetEffectValue(ET10AugmentEffect::SummonStar2Chance);
+	const float Roll = FMath::FRand();
+	if (Roll < Star4Chance)
+	{
+		return 4;
+	}
+	if (Roll < Star4Chance + Star3Chance)
+	{
+		return 3;
+	}
+	if (Roll < Star4Chance + Star3Chance + Star2Chance)
+	{
+		return 2;
+	}
+	return 1;
+}
+
 int32 UT10AugmentSubsystem::GetOwnedCountInGroup(ET10AugmentGroup Group) const
 {
 	int32 Count = 0;
