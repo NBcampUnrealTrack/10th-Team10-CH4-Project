@@ -14,6 +14,18 @@ namespace T10Augment
 
 	// 마력 이자 최대 지급량
 	constexpr int32 ManaInterestMax = 50;
+
+	// 날씨 증강 주기 (초)
+	constexpr float ShowerTickInterval = 0.5f;
+	constexpr float ShowerSlowDuration = 1.0f;
+	constexpr float LightningInterval = 10.0f;
+	constexpr float HeatWaveInterval = 1.0f;
+
+	// 소환 기본 확률 (%), TowerSummoner와 같은 값
+	constexpr float SummonBaseStar1 = 60.0f;
+	constexpr float SummonBaseStar2 = 28.0f;
+	constexpr float SummonBaseStar3 = 10.0f;
+	constexpr float SummonBaseStar4 = 2.0f;
 }
 
 UENUM(BlueprintType)
@@ -133,4 +145,46 @@ struct FT10AugmentData : public FTableRowBase
 	// 0.15 = 15%, 낙뢰는 3.0 = 타워 평균 공격력의 300%
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	float Value = 0.0f;
+};
+
+// 소환 등급별 확률 (%), 합계 100
+USTRUCT(BlueprintType)
+struct FT10SummonRates
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float Star1 = T10Augment::SummonBaseStar1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float Star2 = T10Augment::SummonBaseStar2;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float Star3 = T10Augment::SummonBaseStar3;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float Star4 = T10Augment::SummonBaseStar4;
+};
+
+// 재소환 결과별 확률 (%), 합계 100
+USTRUCT(BlueprintType)
+struct FT10ResummonRates
+{
+	GENERATED_BODY()
+
+	// 등급 하락
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float Down = 0.0f;
+
+	// 등급 유지
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float Keep = 0.0f;
+
+	// 1등급 상승
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float Success = 0.0f;
+
+	// 2등급 이상 상승
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float Jackpot = 0.0f;
 };
