@@ -17,6 +17,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 public:
 #pragma region UI
@@ -85,6 +86,12 @@ private:
 	ET10TimeOfDay ForcedTimeOfDay = ET10TimeOfDay::None;
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
 	bool bAugmentAtStart = false;
+
+	// Game seconds spent preparing before each automatic wave start.
+	UPROPERTY(EditDefaultsOnly, Category = "T10|Config", meta = (ClampMin = "0.01"))
+	float AutoWaveStartDelay = 3.0f;
+
+	FTimerHandle AutoWaveStartTimerHandle;
 
 	bool bIsSpawnFinished = false;
 	FName ResolveStageId() const;
