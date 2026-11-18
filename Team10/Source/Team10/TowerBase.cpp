@@ -2,18 +2,19 @@
 #include "Augment/T10AugmentSubsystem.h"
 
 #include "Enemy/Enemy.h"
-#include "Camera/CameraActor.h"
-#include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
 #include "PaperSpriteComponent.h"
 #include "Paper2DModule.h"
 #include "TowerProjectile.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 
 ATowerBase::ATowerBase()
 {
-    PrimaryActorTick.bCanEverTick = false;
+    FacingTargetClass = TSoftClassPtr<AActor>(FSoftObjectPath(TEXT("/Game/LEVEL/NewBlueprint.NewBlueprint_C")));
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = false;
 
     SceneRoot = CreateDefaultSubobject<USceneComponent>(
         TEXT("SceneRoot")
@@ -30,8 +31,11 @@ ATowerBase::ATowerBase()
         TEXT("AttackRange")
     );
     AttackRange->SetupAttachment(SceneRoot);
+    AttackRange->SetVisibility(true);
 
-    AttackRange->InitSphereRadius(AttackRadius);
+
+    AttackRange->SetSphereRadius(GetEffectiveAttackRadius(), true);
+    AttackRange->SetVisibility(true);
 
     // 물리 충돌 없이 Overlap 감지만 사용
     AttackRange->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -45,18 +49,26 @@ ATowerBase::ATowerBase()
 
 void ATowerBase::FaceCamera()
 {
-    if (!IsValid(FacingCamera))
+    if (!IsValid(FacingTarget) && GetWorld())
+    {
+        if (UClass* TargetClass = FacingTargetClass.LoadSynchronous())
+        {
+            for (TActorIterator<AActor> It(GetWorld(), TargetClass); It; ++It)
+            {
+                if (IsValid(*It) && !It->IsActorBeingDestroyed())
+                {
+                    FacingTarget = *It;
+                    break;
+                }
+            }
+        }
+    }
+    if (!IsValid(FacingTarget))
     {
         return;
     }
 
-    const UCameraComponent* CameraComponent = FacingCamera->GetCameraComponent();
-    if (!IsValid(CameraComponent))
-    {
-        return;
-    }
-
-    FVector ToCamera = CameraComponent->GetComponentLocation() - GetActorLocation();
+    FVector ToCamera = FacingTarget->GetActorLocation() - GetActorLocation();
     ToCamera.Z = 0.0f;
     if (ToCamera.IsNearlyZero())
     {
@@ -122,16 +134,15 @@ AEnemy* ATowerBase::FindTarget() const
     AEnemy* ClosestEnemy = nullptr;
     float ClosestDistanceSquared = TNumericLimits<float>::Max();
 
-    for (const TWeakObjectPtr<AEnemy>& EnemyPointer : EnemiesInRange)
+    for (AEnemy* Enemy : GetEnemiesInRange())
     {
-        AEnemy* Enemy = EnemyPointer.Get();
         if (!IsValid(Enemy) || !Enemy->IsAlive() ||
-            !AttackRange->IsOverlappingActor(Enemy))
+            !IsInAttackRange(Enemy))
         {
             continue;
         }
 
-        const float DistanceSquared = FVector::DistSquared(
+        const float DistanceSquared = FVector::DistSquaredXY(
             GetActorLocation(),
             Enemy->GetActorLocation()
         );
@@ -153,7 +164,8 @@ void ATowerBase::OnConstruction(const FTransform& Transform)
     FaceCamera();
 
     // 에디터에서 반지름을 바꾸면 범위에도 반영
-    AttackRange->SetSphereRadius(FMath::Max(1.0f, AttackRadius));
+    AttackRange->SetSphereRadius(GetEffectiveAttackRadius(), true);
+    AttackRange->SetVisibility(true);
 }
 
 void ATowerBase::BeginPlay()
@@ -199,6 +211,7 @@ void ATowerBase::BeginPlay()
     if (bStartPlaced || bIsPlaced)
     {
         bIsPlaced = true;
+        SetActorTickEnabled(true);
         StartAttackTimer();
     }
 }
@@ -211,6 +224,7 @@ void ATowerBase::ConfirmPlacement()
     }
 
     bIsPlaced = true;
+    SetActorTickEnabled(true);
     FaceCamera();
     if (HasActorBegunPlay())
     {
@@ -288,15 +302,19 @@ void ATowerBase::HandleRangeEndOverlap(
 TArray<AEnemy*> ATowerBase::GetEnemiesInRange() const
 {
     TArray<AEnemy*> Result;
-
-    for (const TWeakObjectPtr<AEnemy>& EnemyPointer : EnemiesInRange)
+    if (!GetWorld())
     {
-        if (AEnemy* Enemy = EnemyPointer.Get())
+        return Result;
+    }
+    // Query independently of collision overlaps so height never excludes an enemy.
+    for (TActorIterator<AEnemy> It(GetWorld()); It; ++It)
+    {
+        AEnemy* Enemy = *It;
+        if (IsValid(Enemy) && Enemy->IsAlive() && IsInAttackRange(Enemy))
         {
             Result.Add(Enemy);
         }
     }
-
     return Result;
 }
 
@@ -337,6 +355,7 @@ float ATowerBase::GetEffectiveAttackRadius() const
 void ATowerBase::RefreshAttackRange()
 {
     AttackRange->SetSphereRadius(GetEffectiveAttackRadius(), true);
+    AttackRange->SetVisibility(true);
     AttackRange->UpdateOverlaps();
     EnemiesInRange.Reset();
     TArray<AActor*> Actors;
@@ -354,4 +373,22 @@ void ATowerBase::HandleAugmentAcquired(const FT10AugmentData& Augment, int32 Gro
 {
     // Any acquisition can change set multipliers.
     RefreshAttackRange();
+}
+bool ATowerBase::IsInAttackRange(const AActor* Target) const
+{
+    if (!IsValid(Target))
+    {
+        return false;
+    }
+    return FVector::DistSquaredXY(Target->GetActorLocation(), GetActorLocation()) <=
+        FMath::Square(GetEffectiveAttackRadius());
+}
+
+void ATowerBase::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (bIsPlaced)
+    {
+        FaceCamera();
+    }
 }
