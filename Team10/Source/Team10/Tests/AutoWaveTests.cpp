@@ -53,6 +53,7 @@ bool FAutoWaveTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Clear returns to preparation"), GS->GetPhase() == ET10GamePhase::Preparing);
     Advance(3.2f);
     TestEqual(TEXT("Next wave starts automatically"), GS->GetCurrentWave(), 2);
+    TestTrue(TEXT("Automatic start resets wave elapsed time"), GS->GetWaveElapsedTime() < 1.0f);
 
     // Exercise the selection completion route without requiring a UI player.
     ChangePhase(ET10GamePhase::AugmentSelect);
@@ -64,6 +65,7 @@ bool FAutoWaveTest::RunTest(const FString& Parameters)
 
     GM->NotifySpawnFinished();
     GM->RequestStartWave();
+    TestEqual(TEXT("Manual start resets wave elapsed time"), GS->GetWaveElapsedTime(), 0.0f);
     Advance(3.2f);
     TestEqual(TEXT("Manual start does not cause a second automatic start"), GS->GetCurrentWave(), 4);
     GM->NotifySpawnFinished();

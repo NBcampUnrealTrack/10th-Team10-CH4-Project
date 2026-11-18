@@ -1,5 +1,6 @@
 #include "TowerBase.h"
 #include "Augment/T10AugmentSubsystem.h"
+#include "GameState/T10GameStateBase.h"
 
 #include "Enemy/Enemy.h"
 #include "Components/SceneComponent.h"
@@ -340,9 +341,13 @@ float ATowerBase::GetEffectiveAttackDamage() const
 
 float ATowerBase::GetEffectiveAttackInterval() const
 {
-    const UT10AugmentSubsystem* Augments = GetWorld() ? GetWorld()->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
-    const float Bonus = Augments ? Augments->GetEffectValue(ET10AugmentEffect::TowerAttackSpeed) : 0.0f;
-    return FMath::Max(0.01f, AttackInterval / FMath::Max(0.01f, 1.0f + Bonus));
+    const UWorld* World = GetWorld();
+    const UT10AugmentSubsystem* Augments = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
+    const AT10GameStateBase* GameState = World ? World->GetGameState<AT10GameStateBase>() : nullptr;
+    const float AugmentBonus = Augments ? Augments->GetEffectValue(ET10AugmentEffect::TowerAttackSpeed) : 0.0f;
+    const float TimeOfDayMultiplier = GameState ? GameState->GetTowerAttackSpeedMultiplier() : 1.0f;
+    const float AttackSpeedMultiplier = (1.0f + AugmentBonus) * TimeOfDayMultiplier;
+    return FMath::Max(0.01f, AttackInterval / FMath::Max(0.01f, AttackSpeedMultiplier));
 }
 
 float ATowerBase::GetEffectiveAttackRadius() const

@@ -28,7 +28,7 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Tower|Summon")
     ATowerBase* SummonTower(const FTransform& SpawnTransform);
 
-    // All four pools must contain a usable class to preserve the fixed probabilities.
+    // All four pools must contain a usable class to support every rolled rarity.
     UFUNCTION(BlueprintPure, Category = "Tower|Summon")
     bool CanSummon() const;
 
