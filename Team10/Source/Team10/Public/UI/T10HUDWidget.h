@@ -54,9 +54,6 @@ public:
 	UFUNCTION()
 	void OnClickedBuildButton();
 
-	void NativeConstruct() override;
-	void NativeDestruct() override;
-
 protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;

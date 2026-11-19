@@ -10,14 +10,12 @@
 #include "DataTable/T10TimeOfDayData.h"
 #include "Blueprint/SlateBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
-#include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/ScaleBox.h"
 #include "Engine/TargetPoint.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
-#include "GameState/T10GameStateBase.h"
 #include "Input/Reply.h"
 #include "InputCoreTypes.h"
 #include "PaperSprite.h"
@@ -42,6 +40,9 @@ void UT10HUDWidget::NativeConstruct()
 	UButton* SummonButton = Cast<UButton>(GetWidgetFromName(TEXT("Build_Button")));
 	TowerSlot = Cast<UButton>(GetWidgetFromName(TEXT("Build_1")));
 	if (!World || !SummonButton || !TowerSlot)
+	{
+		return;
+	}
 
 	AT10GameStateBase* T10GameStateBase = GetWorld()->GetGameState<AT10GameStateBase>();
 
@@ -126,12 +127,6 @@ void UT10HUDWidget::OnPausedChanged(bool bNetPaused)
 void UT10HUDWidget::OnTimeOfDayChanged(ET10TimeOfDay NewTimeOfDay)
 {
 
-}
-
-void UT10HUDWidget::NativeDestruct()
-{
-	CancelPlacementDrag();
-	Super::NativeDestruct();
 }
 
 void UT10HUDWidget::HandleSummonClicked()
@@ -336,6 +331,10 @@ bool UT10HUDWidget::UpdatePlacementPreview(const FVector2D& ScreenPosition)
 	Tower->SetActorHiddenInGame(false);
 	return true;
 }
+
+void UT10HUDWidget::NativeDestruct()
+{
+	CancelPlacementDrag();
 
 	AT10GameStateBase* T10GameStateBase = GetWorld()->GetGameState<AT10GameStateBase>();
 
