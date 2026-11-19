@@ -13,3 +13,8 @@ enum class ET10GamePhase : uint8
     Victory         UMETA(DisplayName = "Victory"),
     Defeat          UMETA(DisplayName = "Defeat")
 };
+
+inline bool IsGameResultPhase(ET10GamePhase Phase)
+{
+    return Phase == ET10GamePhase::Victory || Phase == ET10GamePhase::Defeat;
+}

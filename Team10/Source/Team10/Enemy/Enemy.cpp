@@ -17,6 +17,13 @@
 // Sets default values
 
 
+namespace
+{
+    constexpr float EnemyHealthScale = 0.8f;
+    constexpr float EnemyMoveSpeedScale = 0.9f;
+    constexpr float EnemyBaseDamageScale = 0.8f;
+}
+
 AEnemy::AEnemy()
 {
     PrimaryActorTick.bCanEverTick = true;
@@ -46,13 +53,15 @@ AEnemy::AEnemy()
 void AEnemy::BeginPlay()
 {
     // BP에서 지정한 최대 체력을 기준으로 초기화
-    MaxHp = FMath::Max(1.0f, MaxHp);
+    MaxHp = FMath::Max(1.0f, MaxHp * EnemyHealthScale);
+    MoveSpeedMultiplier = EnemyMoveSpeedScale;
+    BaseDamage = FMath::RoundToInt(static_cast<double>(BaseDamage) * EnemyBaseDamageScale);
 
     // 시간대 (오후: 적 체력 +10% 등) 배율 적용
     if (const AT10GameStateBase* GS = GetWorld()->GetGameState<AT10GameStateBase>())
     {
         MaxHp *= GS->GetEnemyHPMultiplier();
-        MoveSpeedMultiplier = GS->GetEnemyMoveSpeedMultiplier();
+        MoveSpeedMultiplier *= GS->GetEnemyMoveSpeedMultiplier();
     }
 
     CurrentHp = MaxHp;
