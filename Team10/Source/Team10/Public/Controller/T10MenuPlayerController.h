@@ -33,29 +33,47 @@ private:
 	TSubclassOf<UT10TitleWidget> TitleWidgetClass;
 
 	UPROPERTY()
-	TObjectPtr<UT10TitleWidget> TitleWidget;
+	TObjectPtr<UT10TitleWidget> TitleWidgetInstance;
 
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Stage")
 	TSubclassOf<UT10StageWidget> StageWidgetClass;
 
 	UPROPERTY()
-	TObjectPtr<UT10StageWidget> StageWidget;
+	TObjectPtr<UT10StageWidget> StageWidgetInstance;
 
 	UPROPERTY(EditDefaultsOnly, Category = "T10|HUD")
 	TSubclassOf<UT10HUDWidget> HUDWidgetClass;
 
 	UPROPERTY()
-	TObjectPtr<UT10HUDWidget> HUDWidget;
+	TObjectPtr<UT10HUDWidget> HUDWidgetInstance;
 
 	UPROPERTY(EditDefaultsOnly, Category = "T10|GameOver")
 	TSubclassOf<UT10GameOverWidget> GameOverWidgetClass;
 
 	UPROPERTY()
-	TObjectPtr<UT10GameOverWidget> GameOverWidget;
+	TObjectPtr<UT10GameOverWidget> GameOverWidgetInstance;
 
 	UPROPERTY(EditDefaultsOnly, Category = "T10|GameClear")
 	TSubclassOf<UT10GameClearWidget> GameClearWidgetClass;
 
 	UPROPERTY()
-	TObjectPtr<UT10GameClearWidget> GameClearWidget;
+	TObjectPtr<UT10GameClearWidget> GameClearWidgetInstance;
+
+	UFUNCTION(BlueprintCallable, Category = "T10|Title")
+	void ShowTitleWidget();
+	UFUNCTION(BlueprintCallable, Category = "T10|Stage")
+	void ShowStageWidget();
+	UFUNCTION(BlueprintCallable, Category = "T10|HUD")
+	void ShowHUDWidget();
+	UFUNCTION(BlueprintCallable, Category = "T10|GameOver")
+	void ShowGameOverWidget();
+	UFUNCTION(BlueprintCallable, Category = "T10|GameClear")
+	void ShowGameClearWidget();
+
+	void ClearAllWidgets();
+
+	void StartGame();
+
+	void RetryGame();
+
 };

@@ -25,6 +25,12 @@ class TEAM10_API AT10GameStateBase : public AGameStateBase
 public:
 	AT10GameStateBase();
 
+	bool IsPaused() const
+	{
+		return bIsPaused;
+	}
+
+
 #pragma region Getter
 
 	// Getter

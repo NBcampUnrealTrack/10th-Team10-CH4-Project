@@ -1,5 +1,13 @@
 #include "UI/T10HUDWidget.h"
-
+#include "GameState/T10GameStateBase.h"
+#include "Components/Button.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Animation/WidgetAnimation.h"
+#include "Blueprint/UserWidget.h"
+#include "GameMode/T10GameModeBase.h"
+#include "GameMode/T10GamePhase.h"
+#include "DataTable/T10TimeOfDayData.h"
 #include "Blueprint/SlateBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
@@ -13,7 +21,6 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
-#include "GameState/T10GameStateBase.h"
 #include "Input/Reply.h"
 #include "InputCoreTypes.h"
 #include "PaperSprite.h"
@@ -39,10 +46,18 @@ void UT10HUDWidget::NativeConstruct()
 	Super::NativeConstruct();
 	SetVisibility(ESlateVisibility::Visible);
 
+
 	UWorld* World = GetWorld();
 	UButton* SummonButton = Cast<UButton>(GetWidgetFromName(TEXT("Build_Button")));
 	TowerSlot = Cast<UButton>(GetWidgetFromName(TEXT("Build_1")));
 	if (!World || !SummonButton || !TowerSlot)
+	{
+		return;
+	}
+
+	AT10GameStateBase* T10GameStateBase = GetWorld()->GetGameState<AT10GameStateBase>();
+
+	if (!T10GameStateBase)
 	{
 		return;
 	}
@@ -74,9 +89,18 @@ void UT10HUDWidget::NativeConstruct()
 			break;
 		}
 	}
+
+	T10GameStateBase->OnPhaseChanged.AddDynamic(this, &UT10HUDWidget::OnPhaseChanged);
+	T10GameStateBase->OnWaveChanged.AddDynamic(this, &UT10HUDWidget::OnWaveChanged);
+	T10GameStateBase->OnBaseHPChanged.AddDynamic(this, &UT10HUDWidget::OnBaseHPChanged);
+	T10GameStateBase->OnManaChanged.AddDynamic(this, &UT10HUDWidget::OnManaChanged);
+	T10GameStateBase->OnRemainingEnemyChanged.AddDynamic(this, &UT10HUDWidget::OnRemainingEnemyChanged);
+	T10GameStateBase->OnGameSpeedChanged.AddDynamic(this, &UT10HUDWidget::OnGameSpeedChanged);
+	T10GameStateBase->OnPausedChanged.AddDynamic(this, &UT10HUDWidget::OnPausedChanged);
+	T10GameStateBase->OnTimeOfDayChanged.AddDynamic(this, &UT10HUDWidget::OnTimeOfDayChanged);
 }
 
-void UT10HUDWidget::NativeDestruct()
+void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)
 {
 	CancelPlacementDrag();
 	HideResummonButton();
