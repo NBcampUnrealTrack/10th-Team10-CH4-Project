@@ -7,14 +7,13 @@
 #include "InputMappingContext.h"
 #include "InputAction.h"
 #include "Engine/LocalPlayer.h"
-#include "Framework/Application/SlateApplication.h"
 #include "InputCoreTypes.h"
 
 AT10PlayerController::AT10PlayerController()
 {
-	bShowMouseCursor = false;
-	bEnableClickEvents = false;
-	bEnableMouseOverEvents = false;
+	bShowMouseCursor = true;
+	bEnableClickEvents = true;
+	bEnableMouseOverEvents = true;
 }
 
 void AT10PlayerController::BeginPlay()
@@ -31,7 +30,11 @@ void AT10PlayerController::BeginPlay()
 
 	if (IsLocalController())
 	{
-		SetUIInteractionEnabled(false);
+		SetShowMouseCursor(true);
+		FInputModeGameAndUI InputMode;
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		InputMode.SetHideCursorDuringCapture(false);
+		SetInputMode(InputMode);
 	}
 }
 
@@ -39,45 +42,15 @@ void AT10PlayerController::PostProcessInput(float DeltaTime, bool bGamePaused)
 {
 	Super::PostProcessInput(DeltaTime, bGamePaused);
 
-	if (!IsLocalController())
+	if (!IsLocalController() || bGamePaused)
 	{
 		return;
 	}
 
-	// Slate keeps modifier state while a widget owns keyboard focus or mouse capture.
-	const bool bAltHeld = FSlateApplication::IsInitialized() &&
-		FSlateApplication::Get().GetModifierKeys().IsAltDown();
 	const AT10GameStateBase* GameState = GetWorld()->GetGameState<AT10GameStateBase>();
-	const bool bShowUI = bAltHeld || (GameState && IsGameResultPhase(GameState->GetPhase()));
-	if (bShowUI != bUIInteractionEnabled)
-	{
-		SetUIInteractionEnabled(bShowUI);
-		return;
-	}
-
-	if (!bUIInteractionEnabled && !bGamePaused)
+	if (!GameState || !IsGameResultPhase(GameState->GetPhase()))
 	{
 		UpdateCamera(DeltaTime);
-	}
-}
-
-void AT10PlayerController::SetUIInteractionEnabled(bool bEnabled)
-{
-	bUIInteractionEnabled = bEnabled;
-	SetShowMouseCursor(bEnabled);
-	bEnableClickEvents = bEnabled;
-	bEnableMouseOverEvents = bEnabled;
-
-	if (bEnabled)
-	{
-		FInputModeGameAndUI InputMode;
-		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		InputMode.SetHideCursorDuringCapture(false);
-		SetInputMode(InputMode);
-	}
-	else
-	{
-		SetInputMode(FInputModeGameOnly());
 	}
 }
 
@@ -94,7 +67,10 @@ void AT10PlayerController::UpdateCamera(float DeltaTime)
 	const int32 RightInput = IsInputKeyDown(EKeys::D) - IsInputKeyDown(EKeys::A);
 	double MouseX = 0.0;
 	double MouseY = 0.0;
-	GetInputMouseDelta(MouseX, MouseY);
+	if (IsInputKeyDown(EKeys::RightMouseButton))
+	{
+		GetInputMouseDelta(MouseX, MouseY);
+	}
 	if (ForwardInput == 0 && RightInput == 0 && MouseX == 0.0 && MouseY == 0.0)
 	{
 		return;

@@ -23,6 +23,8 @@ class TEAM10_API ATowerSummoner : public AActor
 public:
     ATowerSummoner();
 
+    static constexpr int32 ResummonManaCost = 150;
+
     // Costs and placement validation belong to the caller.
     // Returns nullptr on failure; only charge the cost after a successful return.
     UFUNCTION(BlueprintCallable, Category = "Tower|Summon")
@@ -34,6 +36,9 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "Tower|Summon")
     ATowerBase* GetPendingTower() const;
+
+    bool CanResummonTower(const ATowerBase& Tower) const;
+    ATowerBase* TryResummonTower(ATowerBase& Tower);
 
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Tower|Summon")
     ETowerSummonRarity LastSummonedRarity = ETowerSummonRarity::Normal;
@@ -54,6 +59,11 @@ protected:
 
 private:
     static TArray<TSubclassOf<ATowerBase>> GetUsableClasses(const TArray<TSubclassOf<ATowerBase>>& Pool);
+    bool HasUsableTowerPools() const;
+    const TArray<TSubclassOf<ATowerBase>>& GetTowerPool(int32 Star) const;
+    int32 GetTowerStar(const ATowerBase& Tower) const;
+    ATowerBase* SpawnUnplacedTower(int32 Star, const FTransform& SpawnTransform,
+        ESpawnActorCollisionHandlingMethod CollisionHandling);
 
     UPROPERTY(Transient)
     TWeakObjectPtr<ATowerBase> PendingTower;

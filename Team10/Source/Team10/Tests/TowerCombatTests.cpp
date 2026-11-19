@@ -1,9 +1,12 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #include "../Enemy/Enemy.h"
 #include "../TowerBase.h"
 #include "../TowerProjectile.h"
+#include "../TowerSummoner.h"
+#include "GameState/T10GameStateBase.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -166,8 +169,136 @@ bool FTowerCombatTest::RunTest(const FString& Parameters)
     FireAtEnemy(Enemy->GetMaxHp(), 1.0f);
     TestFalse(TEXT("Lethal impact kills the enemy"), Enemy->IsAlive());
 
+    const FVector EmptySlot = Location + FVector(400.0, 0.0, 0.0);
+    const FVector OtherSlot = Location + FVector(800.0, 0.0, 0.0);
+    DeferredTower->SetActorLocation(OtherSlot);
+    TestFalse(TEXT("Dropping at the same location does not relocate"), Tower->TryRelocate(Location, 5));
+    TestTrue(TEXT("Placed tower can move to an empty slot"), Tower->TryRelocate(EmptySlot, 5));
+    TestTrue(TEXT("Moving keeps the tower placed"), Tower->IsPlaced());
+    TestFalse(TEXT("Locked tower cannot move again three waves later"), Tower->TryRelocate(Location, 8));
+    TestFalse(TEXT("Swap cannot move a locked tower"), DeferredTower->TryRelocate(EmptySlot, 8, Tower));
+    TestTrue(TEXT("Rejected swap preserves both locations"),
+        Tower->GetActorLocation().Equals(EmptySlot) && DeferredTower->GetActorLocation().Equals(OtherSlot));
+    TestTrue(TEXT("Swap is allowed four waves after a move"), Tower->TryRelocate(OtherSlot, 9, DeferredTower));
+    TestTrue(TEXT("Successful swap exchanges both locations"),
+        Tower->GetActorLocation().Equals(OtherSlot) && DeferredTower->GetActorLocation().Equals(EmptySlot));
+    TestFalse(TEXT("Swap locks the source tower"), Tower->CanRelocate(12));
+    TestFalse(TEXT("Swap locks the destination tower"), DeferredTower->CanRelocate(12));
+    TestTrue(TEXT("Both towers unlock four waves after a swap"), Tower->CanRelocate(13) && DeferredTower->CanRelocate(13));
+
     World->DestroyWorld(false);
     GEngine->DestroyWorldContext(World);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTowerResummonTest, "Team10.Combat.Resummon",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FTowerResummonTest::RunTest(const FString& Parameters)
+{
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+    if (!TestNotNull(TEXT("Test world"), World))
+    {
+        return false;
+    }
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT
+    {
+        World->DestroyWorld(false);
+        GEngine->DestroyWorldContext(World);
+    };
+    World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+    FURL URL;
+    URL.AddOption(TEXT("game=/Script/Team10.T10GameModeBase"));
+    World->SetGameMode(URL);
+    World->InitializeActorsForPlay(URL);
+    World->BeginPlay();
+
+    AT10GameStateBase* GameState = World->GetGameState<AT10GameStateBase>();
+    ATowerSummoner* Summoner = World->SpawnActor<ATowerSummoner>();
+    if (!TestNotNull(TEXT("Game state"), GameState) || !TestNotNull(TEXT("Summoner"), Summoner))
+    {
+        return false;
+    }
+    GameState->Phase = ET10GamePhase::Preparing;
+    for (const FName PoolName : {FName(TEXT("NormalTowers")), FName(TEXT("RareTowers")),
+        FName(TEXT("EpicTowers")), FName(TEXT("LegendaryTowers"))})
+    {
+        const FArrayProperty* PoolProperty = FindFProperty<FArrayProperty>(ATowerSummoner::StaticClass(), PoolName);
+        if (!TestNotNull(TEXT("Rarity pool property"), PoolProperty))
+        {
+            return false;
+        }
+        FScriptArrayHelper Pool(PoolProperty, PoolProperty->ContainerPtrToValuePtr<void>(Summoner));
+        const int32 Index = Pool.AddValue();
+        CastFieldChecked<FClassProperty>(PoolProperty->Inner)->SetObjectPropertyValue(Pool.GetRawPtr(Index), ATowerBase::StaticClass());
+    }
+
+    // Reset the random sequence before each attempt to exercise exact outcome boundaries.
+    const auto SeedRoll = [](int32 ResummonRoll)
+    {
+        for (int32 Seed = 1; Seed <= 10000; ++Seed)
+        {
+            FMath::RandInit(Seed);
+            const bool bMatches = ResummonRoll == 0 ? FMath::FRand() >= 0.4f : FMath::RandRange(1, 100) == ResummonRoll;
+            if (bMatches)
+            {
+                FMath::RandInit(Seed);
+                return true;
+            }
+        }
+        return false;
+    };
+
+    if (!TestTrue(TEXT("Seed for a normal summon"), SeedRoll(0)))
+    {
+        return false;
+    }
+    ATowerBase* Tower = Summoner->SummonTower(FTransform::Identity);
+    if (!TestNotNull(TEXT("Normal summon"), Tower))
+    {
+        return false;
+    }
+    TestTrue(TEXT("The summon starts at one star"), Summoner->LastSummonedRarity == ETowerSummonRarity::Normal);
+    TestFalse(TEXT("Unplaced towers cannot be resummoned"), Summoner->CanResummonTower(*Tower));
+    Tower->ConfirmPlacement();
+    const FVector Location(400.0, 0.0, 0.0);
+    TestTrue(TEXT("Source tower starts a relocation cooldown"), Tower->TryRelocate(Location, 5));
+
+    GameState->TrySpendMana(GameState->GetMana());
+    GameState->AddMana(149);
+    TestNull(TEXT("Insufficient mana prevents a reroll"), Summoner->TryResummonTower(*Tower));
+    TestEqual(TEXT("A rejected reroll leaves mana intact"), GameState->GetMana(), 149);
+    GameState->AddMana(1);
+    if (!TestTrue(TEXT("Seed for downgrade boundary"), SeedRoll(15)))
+    {
+        return false;
+    }
+    TestTrue(TEXT("A downgrade keeps a one-star tower"), Summoner->TryResummonTower(*Tower) == Tower);
+    TestEqual(TEXT("Keeping the tower costs 150 mana"), GameState->GetMana(), 0);
+
+    for (const int32 Roll : {41, 15, 91, 90})
+    {
+        GameState->AddMana(ATowerSummoner::ResummonManaCost);
+        if (!TestTrue(TEXT("Seed for grade change"), SeedRoll(Roll)))
+        {
+            return false;
+        }
+        ATowerBase* Result = Summoner->TryResummonTower(*Tower);
+        if (!TestNotNull(TEXT("A grade change returns a replacement"), Result))
+        {
+            return false;
+        }
+        TestTrue(TEXT("A grade change replaces the original tower"), Result != Tower && !IsValid(Tower));
+        TestTrue(TEXT("The replacement is placed in the same spot"), Result->IsPlaced() && Result->GetActorLocation().Equals(Location));
+        TestFalse(TEXT("Resummoning preserves the relocation cooldown"), Result->CanRelocate(8));
+        TestEqual(TEXT("A replacement costs exactly 150 mana"), GameState->GetMana(), 0);
+        Tower = Result;
+    }
+    TestFalse(TEXT("A four-star tower has no resummon action"), Summoner->CanResummonTower(*Tower));
+    GameState->AddMana(ATowerSummoner::ResummonManaCost);
+    TestNull(TEXT("The highest grade rejects a reroll"), Summoner->TryResummonTower(*Tower));
+    TestEqual(TEXT("The highest grade is not charged"), GameState->GetMana(), ATowerSummoner::ResummonManaCost);
     return true;
 }
 

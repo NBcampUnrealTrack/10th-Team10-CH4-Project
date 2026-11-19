@@ -33,6 +33,10 @@ public:
     UFUNCTION(BlueprintPure, Category = "Tower|Placement")
     bool IsPlaced() const { return bIsPlaced; }
 
+    double GetPlacementHeightOffset() const;
+    bool CanRelocate(int32 CurrentWave) const;
+    bool TryRelocate(const FVector& Destination, int32 CurrentWave, ATowerBase* SwapTower = nullptr);
+
     UFUNCTION(BlueprintPure, Category = "Tower|Attack")
     float GetEffectiveAttackDamage() const;
 
@@ -120,6 +124,11 @@ protected:
     TArray<AEnemy*> GetEnemiesInRange() const;
 
 private:
+    friend class ATowerSummoner;
+
+    int32 SummonStar = 0;
+    int32 NextRelocationWave = 0;
+
     void TryAttack();
     void StartAttackTimer();
 
