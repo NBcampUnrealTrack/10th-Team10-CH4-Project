@@ -247,9 +247,7 @@ void AT10GameModeBase::ApplyGameSpeed(float NewSpeed)
 // 게임 종료 결과 상태
 bool AT10GameModeBase::IsGameOverPhase(ET10GamePhase Phase) const
 {
-	return Phase == ET10GamePhase::None
-		|| Phase == ET10GamePhase::Victory
-		|| Phase == ET10GamePhase::Defeat;
+	return Phase == ET10GamePhase::None || IsGameResultPhase(Phase);
 }
 
 
@@ -334,6 +332,16 @@ void AT10GameModeBase::HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase 
 		{
 			GI->MarkStageCleared(CurrentStageId);
 		}
+	}
+
+	if (IsGameResultPhase(NewPhase))
+	{
+		UWorld* World = GetWorld();
+		if (APlayerController* Player = World->GetFirstPlayerController())
+		{
+			Player->SetPause(true);
+		}
+		GetGameState<AT10GameStateBase>()->SetPaused(World->IsPaused());
 	}
 }
 

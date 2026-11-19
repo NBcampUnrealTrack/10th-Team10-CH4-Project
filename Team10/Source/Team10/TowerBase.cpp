@@ -1,5 +1,6 @@
 #include "TowerBase.h"
 #include "Augment/T10AugmentSubsystem.h"
+#include "Camera/CameraComponent.h"
 #include "GameState/T10GameStateBase.h"
 
 #include "Enemy/Enemy.h"
@@ -69,7 +70,9 @@ void ATowerBase::FaceCamera()
         return;
     }
 
-    FVector ToCamera = FacingTarget->GetActorLocation() - GetActorLocation();
+    const UCameraComponent* Camera = FacingTarget->FindComponentByClass<UCameraComponent>();
+    const FVector CameraLocation = Camera ? Camera->GetComponentLocation() : FacingTarget->GetActorLocation();
+    FVector ToCamera = CameraLocation - GetActorLocation();
     ToCamera.Z = 0.0f;
     if (ToCamera.IsNearlyZero())
     {
