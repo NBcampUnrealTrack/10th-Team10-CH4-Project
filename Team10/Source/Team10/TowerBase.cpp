@@ -236,6 +236,54 @@ void ATowerBase::ConfirmPlacement()
     }
 }
 
+double ATowerBase::GetPlacementHeightOffset() const
+{
+    return Sprite ? FMath::Max(0.0, GetActorLocation().Z - Sprite->Bounds.GetBox().Min.Z) : 0.0;
+}
+
+bool ATowerBase::CanRelocate(int32 CurrentWave) const
+{
+    return bIsPlaced && !IsActorBeingDestroyed() && CurrentWave >= NextRelocationWave;
+}
+
+bool ATowerBase::TryRelocate(const FVector& Destination, int32 CurrentWave, ATowerBase* SwapTower)
+{
+    const FVector OriginalLocation = GetActorLocation();
+    if (!CanRelocate(CurrentWave) || Destination.ContainsNaN() || Destination.Equals(OriginalLocation, 1.0))
+    {
+        return false;
+    }
+
+    if (SwapTower && (SwapTower == this || SwapTower->GetWorld() != GetWorld() || !SwapTower->CanRelocate(CurrentWave)))
+    {
+        return false;
+    }
+
+    const double OriginalGroundZ = OriginalLocation.Z - GetPlacementHeightOffset();
+    if (!SetActorLocation(Destination, false, nullptr, ETeleportType::TeleportPhysics))
+    {
+        return false;
+    }
+
+    constexpr int32 RelocationCooldownWaves = 4;
+    if (SwapTower)
+    {
+        FVector SwapDestination = OriginalLocation;
+        SwapDestination.Z = OriginalGroundZ + SwapTower->GetPlacementHeightOffset();
+        if (!SwapTower->SetActorLocation(SwapDestination, false, nullptr, ETeleportType::TeleportPhysics))
+        {
+            SetActorLocation(OriginalLocation, false, nullptr, ETeleportType::TeleportPhysics);
+            return false;
+        }
+        SwapTower->NextRelocationWave = CurrentWave + RelocationCooldownWaves;
+        SwapTower->FaceCamera();
+    }
+
+    NextRelocationWave = CurrentWave + RelocationCooldownWaves;
+    FaceCamera();
+    return true;
+}
+
 void ATowerBase::StartAttackTimer()
 {
     // Repeated confirmation must not reset the attack cooldown.

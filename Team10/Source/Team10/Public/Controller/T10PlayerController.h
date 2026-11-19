@@ -34,7 +34,6 @@ public:
 #pragma region Input
 
 private:
-	void SetUIInteractionEnabled(bool bEnabled);
 	void UpdateCamera(float DeltaTime);
 	void OnPauseInput();
 	void OnOptionsInput();
@@ -56,9 +55,7 @@ private:
 	float CameraMoveSpeed = 1800.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Camera", meta = (ClampMin = "0.0"))
-	float CameraLookSensitivity = 0.19f;
-
-	bool bUIInteractionEnabled = false;
+	float CameraLookSensitivity = 0.57f;
 #pragma endregion
 
 };
