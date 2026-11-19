@@ -1,5 +1,13 @@
 #include "UI/T10HUDWidget.h"
-
+#include "GameState/T10GameStateBase.h"
+#include "Components/Button.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Animation/WidgetAnimation.h"
+#include "Blueprint/UserWidget.h"
+#include "GameMode/T10GameModeBase.h"
+#include "GameMode/T10GamePhase.h"
+#include "DataTable/T10TimeOfDayData.h"
 #include "Blueprint/SlateBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
@@ -29,10 +37,15 @@ void UT10HUDWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
+
 	UWorld* World = GetWorld();
 	UButton* SummonButton = Cast<UButton>(GetWidgetFromName(TEXT("Build_Button")));
 	TowerSlot = Cast<UButton>(GetWidgetFromName(TEXT("Build_1")));
 	if (!World || !SummonButton || !TowerSlot)
+
+	AT10GameStateBase* T10GameStateBase = GetWorld()->GetGameState<AT10GameStateBase>();
+
+	if (!T10GameStateBase)
 	{
 		return;
 	}
@@ -64,6 +77,55 @@ void UT10HUDWidget::NativeConstruct()
 			break;
 		}
 	}
+
+	T10GameStateBase->OnPhaseChanged.AddDynamic(this, &UT10HUDWidget::OnPhaseChanged);
+	T10GameStateBase->OnWaveChanged.AddDynamic(this, &UT10HUDWidget::OnWaveChanged);
+	T10GameStateBase->OnBaseHPChanged.AddDynamic(this, &UT10HUDWidget::OnBaseHPChanged);
+	T10GameStateBase->OnManaChanged.AddDynamic(this, &UT10HUDWidget::OnManaChanged);
+	T10GameStateBase->OnRemainingEnemyChanged.AddDynamic(this, &UT10HUDWidget::OnRemainingEnemyChanged);
+	T10GameStateBase->OnGameSpeedChanged.AddDynamic(this, &UT10HUDWidget::OnGameSpeedChanged);
+	T10GameStateBase->OnPausedChanged.AddDynamic(this, &UT10HUDWidget::OnPausedChanged);
+	T10GameStateBase->OnTimeOfDayChanged.AddDynamic(this, &UT10HUDWidget::OnTimeOfDayChanged);
+}
+
+void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)
+{
+
+}
+
+void UT10HUDWidget::OnWaveChanged(int32 CurrentWave, int32 MaxValue)
+{
+
+}
+
+void UT10HUDWidget::OnBaseHPChanged(int32 CurrentHP, int32 MaxHP)
+{
+
+}
+
+void UT10HUDWidget::OnManaChanged(int32 CurrentMana)
+{
+
+}
+
+void UT10HUDWidget::OnRemainingEnemyChanged(int32 RemainingEnemyCount)
+{
+
+}
+
+void UT10HUDWidget::OnGameSpeedChanged(float NewSpeed)
+{
+
+}
+
+void UT10HUDWidget::OnPausedChanged(bool bNetPaused)
+{
+
+}
+
+void UT10HUDWidget::OnTimeOfDayChanged(ET10TimeOfDay NewTimeOfDay)
+{
+
 }
 
 void UT10HUDWidget::NativeDestruct()
@@ -275,3 +337,47 @@ bool UT10HUDWidget::UpdatePlacementPreview(const FVector2D& ScreenPosition)
 	return true;
 }
 
+	AT10GameStateBase* T10GameStateBase = GetWorld()->GetGameState<AT10GameStateBase>();
+
+	if (T10GameStateBase)
+	{
+		T10GameStateBase->OnPhaseChanged.RemoveDynamic(this, &UT10HUDWidget::OnPhaseChanged);
+		T10GameStateBase->OnWaveChanged.RemoveDynamic(this, &UT10HUDWidget::OnWaveChanged);
+		T10GameStateBase->OnBaseHPChanged.RemoveDynamic(this, &UT10HUDWidget::OnBaseHPChanged);
+		T10GameStateBase->OnManaChanged.RemoveDynamic(this, &UT10HUDWidget::OnManaChanged);
+		T10GameStateBase->OnRemainingEnemyChanged.RemoveDynamic(this, &UT10HUDWidget::OnRemainingEnemyChanged);
+		T10GameStateBase->OnGameSpeedChanged.RemoveDynamic(this, &UT10HUDWidget::OnGameSpeedChanged);
+		T10GameStateBase->OnPausedChanged.RemoveDynamic(this, &UT10HUDWidget::OnPausedChanged);
+		T10GameStateBase->OnTimeOfDayChanged.RemoveDynamic(this, &UT10HUDWidget::OnTimeOfDayChanged);
+	}
+
+	Super::NativeDestruct();
+}
+
+void UT10HUDWidget::OnClickedPauseButton()
+{
+	AT10GameModeBase* GameMode = Cast<AT10GameModeBase>(UGameplayStatics::GetGameMode(GetWorld()));
+
+	if (!GameMode) return;
+
+	GameMode->RequestTogglePause();
+}
+
+void UT10HUDWidget::OnClickedRetryButton()
+{
+	UGameplayStatics::OpenLevel(GetWorld(), FName(TEXT("Stage1")));
+}
+
+void UT10HUDWidget::OnClickedDoubleSpeedButton()
+{
+	AT10GameModeBase* GameMode = Cast<AT10GameModeBase>(UGameplayStatics::GetGameMode(GetWorld()));
+
+
+	if (!GameMode) return;
+
+	GameMode->RequestToggleGameSpeed();
+}
+
+void UT10HUDWidget::OnClickedBuildButton()
+{
+}
