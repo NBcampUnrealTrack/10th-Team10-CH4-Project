@@ -55,7 +55,7 @@ private:
 	float CameraMoveSpeed = 1800.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Camera", meta = (ClampMin = "0.0"))
-	float CameraLookSensitivity = 0.57f;
+	float CameraLookSensitivity = 1.14f;
 #pragma endregion
 
 };
