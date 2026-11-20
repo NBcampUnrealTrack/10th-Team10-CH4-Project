@@ -104,7 +104,34 @@ void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhas
 {
 	CancelPlacementDrag();
 	HideResummonButton();
-	Super::NativeDestruct();
+}
+
+void UT10HUDWidget::OnWaveChanged(int32 CurrentWave, int32 MaxValue)
+{
+}
+
+void UT10HUDWidget::OnBaseHPChanged(int32 CurrentHP, int32 MaxHP)
+{
+}
+
+void UT10HUDWidget::OnManaChanged(int32 CurrentMana)
+{
+}
+
+void UT10HUDWidget::OnRemainingEnemyChanged(int32 RemainingEnemyCount)
+{
+}
+
+void UT10HUDWidget::OnGameSpeedChanged(float NewSpeed)
+{
+}
+
+void UT10HUDWidget::OnPausedChanged(bool bNetPaused)
+{
+}
+
+void UT10HUDWidget::OnTimeOfDayChanged(ET10TimeOfDay NewTimeOfDay)
+{
 }
 
 void UT10HUDWidget::HandleSummonClicked()
@@ -590,4 +617,60 @@ void UT10HUDWidget::ShowRelocationPreview(ATowerBase& Tower, const FVector& Dest
 	PreviewTransform.AddToTranslation(Destination - Tower.GetActorLocation());
 	RelocationPreview->SetWorldTransform(PreviewTransform);
 	RelocationPreview->SetVisibility(true);
+}
+
+void UT10HUDWidget::NativeDestruct()
+{
+	CancelPlacementDrag();
+	HideResummonButton();
+
+	UWorld* World = GetWorld();
+	AT10GameStateBase* T10GameStateBase = World ? World->GetGameState<AT10GameStateBase>() : nullptr;
+
+	if (T10GameStateBase)
+	{
+		T10GameStateBase->OnPhaseChanged.RemoveDynamic(this, &UT10HUDWidget::OnPhaseChanged);
+		T10GameStateBase->OnWaveChanged.RemoveDynamic(this, &UT10HUDWidget::OnWaveChanged);
+		T10GameStateBase->OnBaseHPChanged.RemoveDynamic(this, &UT10HUDWidget::OnBaseHPChanged);
+		T10GameStateBase->OnManaChanged.RemoveDynamic(this, &UT10HUDWidget::OnManaChanged);
+		T10GameStateBase->OnRemainingEnemyChanged.RemoveDynamic(this, &UT10HUDWidget::OnRemainingEnemyChanged);
+		T10GameStateBase->OnGameSpeedChanged.RemoveDynamic(this, &UT10HUDWidget::OnGameSpeedChanged);
+		T10GameStateBase->OnPausedChanged.RemoveDynamic(this, &UT10HUDWidget::OnPausedChanged);
+		T10GameStateBase->OnTimeOfDayChanged.RemoveDynamic(this, &UT10HUDWidget::OnTimeOfDayChanged);
+	}
+
+	Super::NativeDestruct();
+}
+
+void UT10HUDWidget::OnClickedPauseButton()
+{
+	AT10GameModeBase* GameMode = Cast<AT10GameModeBase>(UGameplayStatics::GetGameMode(GetWorld()));
+
+	if (!GameMode)
+	{
+		return;
+	}
+
+	GameMode->RequestTogglePause();
+}
+
+void UT10HUDWidget::OnClickedRetryButton()
+{
+	UGameplayStatics::OpenLevel(GetWorld(), FName(TEXT("Stage1")));
+}
+
+void UT10HUDWidget::OnClickedDoubleSpeedButton()
+{
+	AT10GameModeBase* GameMode = Cast<AT10GameModeBase>(UGameplayStatics::GetGameMode(GetWorld()));
+
+	if (!GameMode)
+	{
+		return;
+	}
+
+	GameMode->RequestToggleGameSpeed();
+}
+
+void UT10HUDWidget::OnClickedBuildButton()
+{
 }

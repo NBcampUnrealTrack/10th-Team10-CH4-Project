@@ -28,8 +28,6 @@ public:
 	TObjectPtr<UButton> DoubleSpeed;
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> Retry;
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UButton> Build;
 
 	UFUNCTION()
 	void OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase);
