@@ -1,5 +1,6 @@
 ﻿#include "UI/T10HUDWidget.h"
 
+#include "Augment/T10AugmentPanelWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -109,6 +110,10 @@ UT10HUDWidget::UT10HUDWidget(const FObjectInitializer& ObjectInitializer)
 		TEXT("/Game/Team10/UI/TowerPanel/T_TowerResummon.T_TowerResummon"));
 	TowerSellTexture = Sell.Object;
 	TowerResummonTexture = Resummon.Object;
+
+	static ConstructorHelpers::FClassFinder<UT10AugmentPanelWidget> Panel(
+		TEXT("/Game/Team10/UI/WBP_AugmentPanel"));
+	AugmentPanelClass = Panel.Class;
 }
 
 void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)

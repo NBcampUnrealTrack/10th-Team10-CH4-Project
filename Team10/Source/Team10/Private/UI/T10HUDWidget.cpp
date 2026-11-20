@@ -1,4 +1,5 @@
 #include "UI/T10HUDWidget.h"
+#include "Augment/T10AugmentPanelWidget.h"
 #include "GameState/T10GameStateBase.h"
 #include "Components/Button.h"
 #include "Kismet/GameplayStatics.h"
@@ -45,7 +46,7 @@ void UT10HUDWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 	SetVisibility(ESlateVisibility::Visible);
-
+	AttachAugmentPanel();
 
 	UWorld* World = GetWorld();
 	UButton* SummonButton = Cast<UButton>(GetWidgetFromName(TEXT("Build_Button")));
@@ -106,6 +107,32 @@ void UT10HUDWidget::NativeConstruct()
 	OnRemainingEnemyChanged(T10GameStateBase->GetRemainingEnemyCount());
 
 	OnTimeOfDayChanged(T10GameStateBase->GetTimeOfDay());
+}
+
+void UT10HUDWidget::AttachAugmentPanel()
+{
+	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
+	if (!Canvas || !AugmentPanelClass || AugmentPanel)
+	{
+		return;
+	}
+
+	for (UWidget* Child : Canvas->GetAllChildren())
+	{
+		if (Cast<UT10AugmentPanelWidget>(Child))
+		{
+			return;
+		}
+	}
+
+	AugmentPanel = CreateWidget<UT10AugmentPanelWidget>(this, AugmentPanelClass);
+	if (UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(AugmentPanel))
+	{
+		PanelSlot->SetAnchors(FAnchors(1.0f, 0.0f));
+		PanelSlot->SetAlignment(FVector2D(1.0, 0.0));
+		PanelSlot->SetPosition(FVector2D(-24.0, 24.0));
+		PanelSlot->SetAutoSize(true);
+	}
 }
 
 void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)

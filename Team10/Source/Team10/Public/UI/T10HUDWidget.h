@@ -17,6 +17,7 @@ class UEditableText;
 class UProgressBar;
 class UTexture2D;
 class UUserWidget;
+class UT10AugmentPanelWidget;
 
 UCLASS()
 class TEAM10_API UT10HUDWidget : public UUserWidget
@@ -79,6 +80,8 @@ protected:
 	virtual void NativeOnMouseCaptureLost(const FCaptureLostEvent& Event) override;
 
 private:
+	void AttachAugmentPanel();
+
 	UFUNCTION()
 	void HandleSummonClicked();
 
@@ -105,6 +108,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNativeWidgetHost> TowerInfoHost;
+
+	UPROPERTY()
+	TSubclassOf<UT10AugmentPanelWidget> AugmentPanelClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UT10AugmentPanelWidget> AugmentPanel;
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> TowerSellTexture;

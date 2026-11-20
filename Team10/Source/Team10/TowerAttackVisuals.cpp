@@ -3,6 +3,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Enemy/Enemy.h"
+#include "Engine/World.h"
 #include "PaperSprite.h"
 #include "PaperSpriteComponent.h"
 #include "TowerProjectile.h"
