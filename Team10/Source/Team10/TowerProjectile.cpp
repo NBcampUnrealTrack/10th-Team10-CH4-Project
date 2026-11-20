@@ -22,6 +22,7 @@ ATowerProjectile::ATowerProjectile()
 
 void ATowerProjectile::BeginPlay()
 {
+    Sprite->SetRelativeScale3D(Sprite->GetRelativeScale3D() * 2.0);
     // Preserve the sprite plane/orientation configured in the Blueprint.
     Sprite->SetRelativeRotation(
         Sprite->GetRelativeRotation().Quaternion() * SpriteRotationOffset.Quaternion());

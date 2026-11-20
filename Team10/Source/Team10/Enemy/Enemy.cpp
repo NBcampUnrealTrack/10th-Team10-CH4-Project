@@ -70,6 +70,7 @@ void AEnemy::BeginPlay()
 
     if (IsValid(Sprite.Get()))
     {
+        Sprite->SetRelativeScale3D(Sprite->GetRelativeScale3D() * 1.5);
         Sprite->SetRelativeRotation(SpriteRotationOffset);
     }
 

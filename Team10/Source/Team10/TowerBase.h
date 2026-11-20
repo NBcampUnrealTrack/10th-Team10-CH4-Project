@@ -12,6 +12,8 @@ class USceneComponent;
 class UPaperSpriteComponent;
 class USphereComponent;
 class UPrimitiveComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
 
 UCLASS()
 class TEAM10_API ATowerBase : public AActor
@@ -34,6 +36,7 @@ public:
     bool IsPlaced() const { return bIsPlaced; }
 
     double GetPlacementHeightOffset() const;
+    UPrimitiveComponent* GetTowerVisual() const;
     bool CanRelocate(int32 CurrentWave) const;
     bool TryRelocate(const FVector& Destination, int32 CurrentWave, ATowerBase* SwapTower = nullptr);
 
@@ -55,6 +58,8 @@ public:
 protected:
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
+
+    void UpdateTowerVisual();
 
     UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Tower|Camera")
     TObjectPtr<AActor> FacingTarget;
@@ -94,6 +99,12 @@ protected:
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tower")
     TObjectPtr<UPaperSpriteComponent> Sprite;
+
+    UPROPERTY(VisibleAnywhere, Category = "Tower|Visual")
+    TObjectPtr<UStaticMeshComponent> TowerMeshComponent;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Tower|Visual")
+    TObjectPtr<UStaticMesh> TowerMesh;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tower")
     TObjectPtr<USphereComponent> AttackRange;

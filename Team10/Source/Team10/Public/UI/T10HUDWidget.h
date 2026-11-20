@@ -12,7 +12,7 @@ class AT10GameModeBase;
 class UButton;
 class UImage;
 class UNativeWidgetHost;
-class UPaperSpriteComponent;
+class UPrimitiveComponent;
 class UEditableText;
 class UProgressBar;
 class UUserWidget;
@@ -93,6 +93,7 @@ private:
 	void UpdateTowerDrag(const FVector2D& ScreenPosition, bool bDrop);
 	void ShowRelocationPreview(ATowerBase& Tower, const FVector& Destination);
 	void CancelPlacementDrag();
+	void ReleasePlacementMouseCapture();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UButton> TowerSlot;
@@ -104,7 +105,7 @@ private:
 	TObjectPtr<UNativeWidgetHost> ResummonButtonHost;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UPaperSpriteComponent> RelocationPreview;
+	TObjectPtr<UPrimitiveComponent> RelocationPreview;
 
 	TWeakObjectPtr<ATowerBase> PendingTower;
 	TWeakObjectPtr<ATowerBase> DraggedTower;
