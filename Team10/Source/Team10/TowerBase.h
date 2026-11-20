@@ -14,6 +14,7 @@ class USphereComponent;
 class UPrimitiveComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UWidgetComponent;
 
 UCLASS()
 class TEAM10_API ATowerBase : public AActor
@@ -136,6 +137,11 @@ protected:
 
 private:
     friend class ATowerSummoner;
+
+    UPROPERTY(VisibleAnywhere, Category = "Tower|Visual")
+    TObjectPtr<UWidgetComponent> TowerNameplate;
+
+    void ShowNameplate();
 
     int32 SummonStar = 0;
     int32 NextRelocationWave = 0;

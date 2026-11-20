@@ -7,6 +7,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/WidgetComponent.h"
 #include "PaperSpriteComponent.h"
 #include "Paper2DModule.h"
 #include "TowerProjectile.h"
@@ -33,6 +34,14 @@ ATowerBase::ATowerBase()
     TowerMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TowerMeshComponent"));
     TowerMeshComponent->SetupAttachment(SceneRoot);
     TowerMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+    TowerNameplate = CreateDefaultSubobject<UWidgetComponent>(TEXT("TowerNameplate"));
+    TowerNameplate->SetupAttachment(SceneRoot);
+    TowerNameplate->SetWidgetSpace(EWidgetSpace::Screen);
+    TowerNameplate->SetDrawAtDesiredSize(true);
+    TowerNameplate->SetPivot(FVector2D(0.5, 1.0));
+    TowerNameplate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    TowerNameplate->SetVisibility(false);
 
     AttackRange = CreateDefaultSubobject<USphereComponent>(
         TEXT("AttackRange")
@@ -234,6 +243,7 @@ void ATowerBase::BeginPlay()
     if (bStartPlaced || bIsPlaced)
     {
         bIsPlaced = true;
+        ShowNameplate();
         SetActorTickEnabled(true);
         StartAttackTimer();
     }
@@ -249,6 +259,7 @@ void ATowerBase::ConfirmPlacement()
     bIsPlaced = true;
     SetActorTickEnabled(true);
     FaceCamera();
+    ShowNameplate();
     if (HasActorBegunPlay())
     {
         StartAttackTimer();
