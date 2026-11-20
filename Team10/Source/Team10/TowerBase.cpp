@@ -6,6 +6,7 @@
 #include "Enemy/Enemy.h"
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "PaperSpriteComponent.h"
 #include "Paper2DModule.h"
 #include "TowerProjectile.h"
@@ -29,6 +30,10 @@ ATowerBase::ATowerBase()
     Sprite->SetupAttachment(SceneRoot);
     Sprite->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
+    TowerMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TowerMeshComponent"));
+    TowerMeshComponent->SetupAttachment(SceneRoot);
+    TowerMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
     AttackRange = CreateDefaultSubobject<USphereComponent>(
         TEXT("AttackRange")
     );
@@ -51,6 +56,11 @@ ATowerBase::ATowerBase()
 
 void ATowerBase::FaceCamera()
 {
+    if (TowerMeshComponent->GetStaticMesh())
+    {
+        return;
+    }
+
     if (!IsValid(FacingTarget) && GetWorld())
     {
         if (UClass* TargetClass = FacingTargetClass.LoadSynchronous())
@@ -117,7 +127,13 @@ void ATowerBase::TryAttack()
         return;
     }
 
-    const FTransform SpawnTransform(FRotator::ZeroRotator, GetActorLocation());
+    FVector LaunchLocation = GetActorLocation();
+    if (const UPrimitiveComponent* Visual = GetTowerVisual())
+    {
+        LaunchLocation.Z = Visual->Bounds.GetBox().Max.Z;
+    }
+
+    const FTransform SpawnTransform(FRotator::ZeroRotator, LaunchLocation);
     ATowerProjectile* Projectile = GetWorld()->SpawnActorDeferred<ATowerProjectile>(
         ProjectileClass, SpawnTransform, this, GetInstigator(),
         ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
@@ -164,6 +180,7 @@ AEnemy* ATowerBase::FindTarget() const
 void ATowerBase::OnConstruction(const FTransform& Transform)
 {
     Super::OnConstruction(Transform);
+    UpdateTowerVisual();
 
     FaceCamera();
 
@@ -174,6 +191,8 @@ void ATowerBase::OnConstruction(const FTransform& Transform)
 
 void ATowerBase::BeginPlay()
 {
+    Sprite->SetRelativeScale3D(Sprite->GetRelativeScale3D() * 1.5);
+    UpdateTowerVisual();
     Super::BeginPlay();
 
     if (UT10AugmentSubsystem* Augments = GetWorld()->GetSubsystem<UT10AugmentSubsystem>())
@@ -238,7 +257,35 @@ void ATowerBase::ConfirmPlacement()
 
 double ATowerBase::GetPlacementHeightOffset() const
 {
-    return Sprite ? FMath::Max(0.0, GetActorLocation().Z - Sprite->Bounds.GetBox().Min.Z) : 0.0;
+    const UPrimitiveComponent* Visual = GetTowerVisual();
+    return Visual ? FMath::Max(0.0, GetActorLocation().Z - Visual->Bounds.GetBox().Min.Z) : 0.0;
+}
+
+void ATowerBase::UpdateTowerVisual()
+{
+    TowerMeshComponent->SetStaticMesh(TowerMesh);
+    if (!TowerMesh)
+    {
+        return;
+    }
+
+    if (Sprite->GetSprite())
+    {
+        // Use the old sprite's ground contact so existing level placements keep their footing.
+        FVector MeshLocation = GetActorLocation();
+        MeshLocation.Z = Sprite->CalcBounds(Sprite->GetComponentTransform()).GetBox().Min.Z;
+        TowerMeshComponent->SetWorldLocation(MeshLocation);
+    }
+    Sprite->SetVisibility(false);
+}
+
+UPrimitiveComponent* ATowerBase::GetTowerVisual() const
+{
+    if (TowerMeshComponent->GetStaticMesh())
+    {
+        return TowerMeshComponent;
+    }
+    return Sprite && Sprite->GetSprite() ? Sprite.Get() : nullptr;
 }
 
 bool ATowerBase::CanRelocate(int32 CurrentWave) const

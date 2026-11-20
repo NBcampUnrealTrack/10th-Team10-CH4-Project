@@ -32,7 +32,7 @@ void AT10PlayerController::BeginPlay()
 	{
 		SetShowMouseCursor(true);
 		FInputModeGameAndUI InputMode;
-		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockOnCapture);
 		InputMode.SetHideCursorDuringCapture(false);
 		SetInputMode(InputMode);
 	}

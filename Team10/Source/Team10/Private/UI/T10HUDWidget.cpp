@@ -17,9 +17,12 @@
 #include "Components/Image.h"
 #include "Components/NativeWidgetHost.h"
 #include "Components/ScaleBox.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/TargetPoint.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/SlateUser.h"
 #include "GameFramework/PlayerController.h"
 #include "Input/Reply.h"
 #include "InputCoreTypes.h"
@@ -111,6 +114,7 @@ void UT10HUDWidget::NativeConstruct()
 void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)
 {
 	CancelPlacementDrag();
+	ReleasePlacementMouseCapture();
 	HideResummonButton();
 }
 
@@ -156,6 +160,12 @@ void UT10HUDWidget::OnGameSpeedChanged(float NewSpeed)
 
 void UT10HUDWidget::OnPausedChanged(bool bNetPaused)
 {
+	if (bNetPaused)
+	{
+		CancelPlacementDrag();
+		ReleasePlacementMouseCapture();
+		HideResummonButton();
+	}
 }
 
 void UT10HUDWidget::OnTimeOfDayChanged(ET10TimeOfDay NewTimeOfDay)
@@ -376,6 +386,12 @@ FReply UT10HUDWidget::NativeOnMouseMove(const FGeometry& Geometry, const FPointe
 		return Super::NativeOnMouseMove(Geometry, Event);
 	}
 
+	if (!Event.IsMouseButtonDown(EKeys::LeftMouseButton) || !DraggedTower.IsValid())
+	{
+		CancelPlacementDrag();
+		return FReply::Handled().ReleaseMouseCapture();
+	}
+
 	const FVector2D ScreenPosition = Event.GetScreenSpacePosition();
 	if (bDraggingTower || FVector2D::DistSquared(ScreenPosition, PressPosition) >= FMath::Square(DragThreshold))
 	{
@@ -415,6 +431,18 @@ void UT10HUDWidget::NativeOnMouseCaptureLost(const FCaptureLostEvent& Event)
 {
 	CancelPlacementDrag();
 	Super::NativeOnMouseCaptureLost(Event);
+}
+
+void UT10HUDWidget::ReleasePlacementMouseCapture()
+{
+	const TSharedPtr<SWidget> Widget = GetCachedWidget();
+	if (FSlateApplication::IsInitialized() && Widget && Widget->HasMouseCapture())
+	{
+		if (const TSharedPtr<FSlateUser> User = FSlateApplication::Get().GetCursorUser())
+		{
+			User->ReleaseCapture(FSlateApplication::CursorPointerIndex);
+		}
+	}
 }
 
 void UT10HUDWidget::CancelPlacementDrag()
@@ -480,18 +508,18 @@ ATowerBase* UT10HUDWidget::FindPlacedTower(const FVector& RayStart, const FVecto
 			continue;
 		}
 
-		UPaperSpriteComponent* Sprite = It->FindComponentByClass<UPaperSpriteComponent>();
-		if (!Sprite || !Sprite->GetSprite() || !Sprite->IsVisible())
+		UPrimitiveComponent* Visual = It->GetTowerVisual();
+		if (!Visual || !Visual->IsVisible())
 		{
 			continue;
 		}
 
-		const FTransform& SpriteTransform = Sprite->GetComponentTransform();
+		const FTransform& VisualTransform = Visual->GetComponentTransform();
 		FVector HitLocation;
 		FVector HitNormal;
 		float HitTime;
-		if (FMath::LineExtentBoxIntersection(Sprite->CalcBounds(FTransform::Identity).GetBox(),
-			SpriteTransform.InverseTransformPosition(RayStart), SpriteTransform.InverseTransformPosition(RayEnd),
+		if (FMath::LineExtentBoxIntersection(Visual->CalcBounds(FTransform::Identity).GetBox(),
+			VisualTransform.InverseTransformPosition(RayStart), VisualTransform.InverseTransformPosition(RayEnd),
 			FVector::ZeroVector, HitLocation, HitNormal, HitTime) &&
 			HitTime < ClosestHit)
 		{
@@ -634,23 +662,37 @@ void UT10HUDWidget::UpdateTowerDrag(const FVector2D& ScreenPosition, bool bDrop)
 
 void UT10HUDWidget::ShowRelocationPreview(ATowerBase& Tower, const FVector& Destination)
 {
-	UPaperSpriteComponent* Sprite = Tower.FindComponentByClass<UPaperSpriteComponent>();
-	if (!Sprite || !Sprite->GetSprite())
+	UPrimitiveComponent* Visual = Tower.GetTowerVisual();
+	if (!Visual)
 	{
 		return;
 	}
 
 	if (!IsValid(RelocationPreview))
 	{
-		RelocationPreview = NewObject<UPaperSpriteComponent>(&Tower, NAME_None, RF_Transient);
+		if (const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(Visual))
+		{
+			UStaticMeshComponent* PreviewMesh = NewObject<UStaticMeshComponent>(&Tower, NAME_None, RF_Transient);
+			PreviewMesh->SetStaticMesh(Mesh->GetStaticMesh());
+			RelocationPreview = PreviewMesh;
+		}
+		else if (UPaperSpriteComponent* Sprite = Cast<UPaperSpriteComponent>(Visual))
+		{
+			UPaperSpriteComponent* PreviewSprite = NewObject<UPaperSpriteComponent>(&Tower, NAME_None, RF_Transient);
+			PreviewSprite->SetSprite(Sprite->GetSprite());
+			PreviewSprite->SetMaterial(0, Sprite->GetMaterial(0));
+			PreviewSprite->SetSpriteColor(FLinearColor(0.6f, 0.8f, 1.0f));
+			RelocationPreview = PreviewSprite;
+		}
+		if (!RelocationPreview)
+		{
+			return;
+		}
 		RelocationPreview->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		RelocationPreview->SetSprite(Sprite->GetSprite());
-		RelocationPreview->SetMaterial(0, Sprite->GetMaterial(0));
-		RelocationPreview->SetSpriteColor(FLinearColor(0.6f, 0.8f, 1.0f));
 		RelocationPreview->RegisterComponent();
 	}
 
-	FTransform PreviewTransform = Sprite->GetComponentTransform();
+	FTransform PreviewTransform = Visual->GetComponentTransform();
 	PreviewTransform.AddToTranslation(Destination - Tower.GetActorLocation());
 	RelocationPreview->SetWorldTransform(PreviewTransform);
 	RelocationPreview->SetVisibility(true);
@@ -659,6 +701,7 @@ void UT10HUDWidget::ShowRelocationPreview(ATowerBase& Tower, const FVector& Dest
 void UT10HUDWidget::NativeDestruct()
 {
 	CancelPlacementDrag();
+	ReleasePlacementMouseCapture();
 	HideResummonButton();
 
 	UWorld* World = GetWorld();
