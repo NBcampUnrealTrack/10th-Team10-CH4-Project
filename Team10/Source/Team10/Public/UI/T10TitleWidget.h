@@ -30,5 +30,7 @@ public:
 
 	UFUNCTION()
 	void OnExitButtonClicked();
-	
+
+protected:
+	virtual void NativeOnInitialized() override;
 };
