@@ -21,8 +21,21 @@ protected:
 public:
 	void SetupOptions(const TArray<FT10AugmentData>& InOptions);
 
+	// 카드를 누르면 호출 (0~2)
 	UFUNCTION(BlueprintCallable, Category = "T10|Augment")
 	void SelectOption(int32 OptionIndex);
+
+	// WBP 디자인용: "[날씨] 보유 1/3 · 선택 시 x1.2"
+	UFUNCTION(BlueprintPure, Category = "T10|Augment")
+	FText GetOptionGroupInfo(const FT10AugmentData& Option) const;
+
+	// WBP 디자인용: 그룹 한글 이름 (날씨, 마력 획득 등)
+	UFUNCTION(BlueprintPure, Category = "T10|Augment")
+	static FText GetGroupName(ET10AugmentGroup Group);
+
+	// WBP 디자인용: 그룹 카드 색
+	UFUNCTION(BlueprintPure, Category = "T10|Augment")
+	static FLinearColor GetGroupColor(ET10AugmentGroup Group);
 
 protected:
 	// WBP에서 선택지 표시를 직접 구현할 때 사용
