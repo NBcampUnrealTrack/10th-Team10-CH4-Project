@@ -67,6 +67,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "T10|Event")
 	FT10OnAugmentAcquired OnAugmentAcquired;
 
+	// 같은 그룹 보유 수에 따른 배율 (1개 1.0, 2개 1.2, 3개 1.5)
+	UFUNCTION(BlueprintPure, Category = "T10|Augment")
+	float GetGroupMultiplier(ET10AugmentGroup Group) const;
 private:
 	UFUNCTION()
 	void HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase);
@@ -102,8 +105,7 @@ private:
 	void TickLightning();
 	void TickHeatWave();
 
-	// 같은 그룹 보유 수에 따른 배율 (1개 1.0, 2개 1.2, 3개 1.5)
-	float GetGroupMultiplier(ET10AugmentGroup Group) const;
+	
 	bool IsOwned(FName AugmentId) const;
 
 	UPROPERTY()
