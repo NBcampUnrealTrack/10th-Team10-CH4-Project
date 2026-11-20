@@ -8,6 +8,13 @@
 #include "PaperSpriteComponent.h"
 #include "TowerProjectile.h"
 
+namespace
+{
+    constexpr int32 LegendaryVisualTier = 4;
+    constexpr int32 LegendaryProjectileCount = 4;
+    constexpr double LegendaryOrbitPeriod = 12.0;
+}
+
 void ATowerBase::InitializeAttackVisuals()
 {
     AttackLauncher->SetStaticMesh(AttackLauncherMesh);
@@ -50,6 +57,54 @@ void ATowerBase::InitializeAttackVisuals()
     }
 }
 
+void ATowerBase::InitializeLoadedProjectiles()
+{
+    const UPrimitiveComponent* Visual = GetTowerVisual();
+    if (AttackVisualTier != LegendaryVisualTier || AttackStyle != ETowerAttackStyle::Generic ||
+        !Visual || !ProjectileClass || !AttackProjectileSprite)
+    {
+        return;
+    }
+
+    const FBox Bounds = Visual->Bounds.GetBox();
+    const FVector Extent = Bounds.GetExtent();
+    AttackLauncher->SetWorldLocation(Bounds.GetCenter());
+    LoadedProjectileRadius = FMath::Max(44.0, Extent.Size2D() + 12.0);
+    LoadedProjectileHeightStep = Extent.Z * 0.32;
+
+    const ATowerProjectile* Projectile = ProjectileClass->GetDefaultObject<ATowerProjectile>();
+    LoadedProjectiles.Reserve(LegendaryProjectileCount);
+    for (int32 Index = 0; Index < LegendaryProjectileCount; ++Index)
+    {
+        UPaperSpriteComponent* Loaded = NewObject<UPaperSpriteComponent>(this);
+        Loaded->SetupAttachment(AttackLauncher);
+        Loaded->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Loaded->SetGenerateOverlapEvents(false);
+        Loaded->SetCastShadow(false);
+        Projectile->ApplyAttackSprite(*Loaded, AttackProjectileSprite, AttackVisualTier, false);
+        Loaded->SetRelativeRotation(FRotator(90.0, 0.0, 0.0));
+        Loaded->SetRelativeScale3D(Loaded->GetRelativeScale3D() * 0.65f);
+        Loaded->RegisterComponent();
+        LoadedProjectiles.Add(Loaded);
+    }
+    UpdateLoadedProjectiles(GetWorld()->GetTimeSeconds());
+}
+
+void ATowerBase::UpdateLoadedProjectiles(double Now)
+{
+    const double OrbitAngle = FMath::Fmod(Now, LegendaryOrbitPeriod) * (2.0 * PI / LegendaryOrbitPeriod);
+    const double BobAmplitude = FMath::Min(5.0, LoadedProjectileHeightStep * 0.25);
+    for (int32 Index = NextLoadedProjectile; Index < LoadedProjectiles.Num(); ++Index)
+    {
+        const double Phase = (Index + 0.5) * (2.0 * PI / LegendaryProjectileCount);
+        const double Angle = OrbitAngle + Phase;
+        const double HeightOffset = (Index - (LegendaryProjectileCount - 1) * 0.5) * LoadedProjectileHeightStep;
+        const double Hover = HeightOffset + BobAmplitude * FMath::Sin(Now * 3.5 + Phase);
+        LoadedProjectiles[Index]->SetRelativeLocation(FVector(
+            FMath::Cos(Angle) * LoadedProjectileRadius, FMath::Sin(Angle) * LoadedProjectileRadius, Hover));
+    }
+}
+
 FVector ATowerBase::GetLaunchLocation() const
 {
     if (AttackStyle != ETowerAttackStyle::Generic && GetTowerVisual())
@@ -89,6 +144,19 @@ void ATowerBase::PlayAttackVisuals()
 {
     LastAttackVisualTime = GetWorld()->GetTimeSeconds();
     ChargeStartTime = LastAttackVisualTime;
+    if (LoadedProjectiles.IsValidIndex(NextLoadedProjectile))
+    {
+        LoadedProjectiles[NextLoadedProjectile++]->SetVisibility(false);
+        if (NextLoadedProjectile == LoadedProjectiles.Num())
+        {
+            NextLoadedProjectile = 0;
+            UpdateLoadedProjectiles(LastAttackVisualTime);
+            for (UPaperSpriteComponent* Loaded : LoadedProjectiles)
+            {
+                Loaded->SetVisibility(true);
+            }
+        }
+    }
     if (AttackStyle == ETowerAttackStyle::Crossbow || AttackStyle == ETowerAttackStyle::Magic)
     {
         AttackPreviewSprite->SetVisibility(false);
@@ -101,13 +169,21 @@ void ATowerBase::PlayAttackVisuals()
 
 void ATowerBase::UpdateAttackVisuals(float DeltaSeconds)
 {
-    if (AttackStyle == ETowerAttackStyle::Generic || !ProjectileClass || IsHidden() ||
+    if (!ProjectileClass || IsHidden() ||
         GetNetMode() == NM_DedicatedServer)
     {
         return;
     }
 
     const double Now = GetWorld()->GetTimeSeconds();
+    if (AttackStyle == ETowerAttackStyle::Generic)
+    {
+        if (!LoadedProjectiles.IsEmpty())
+        {
+            UpdateLoadedProjectiles(Now);
+        }
+        return;
+    }
     const float Interval = GetEffectiveAttackInterval();
     const double SinceShot = LastAttackVisualTime < 0.0 ? Interval : Now - LastAttackVisualTime;
     if (AttackStyle == ETowerAttackStyle::Magic)

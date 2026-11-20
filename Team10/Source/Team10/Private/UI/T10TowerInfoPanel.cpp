@@ -1,10 +1,12 @@
 ﻿#include "UI/T10HUDWidget.h"
 
-#include "Augment/T10AugmentPanelWidget.h"
 #include "Blueprint/WidgetTree.h"
+#include "Augment/T10AugmentPanelWidget.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/NativeWidgetHost.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "GameState/T10GameStateBase.h"
@@ -35,10 +37,15 @@ namespace
 	const FLinearColor StatBackground(FColor::FromHex(TEXT("F2E1C1")));
 	const FLinearColor Ink(FColor::FromHex(TEXT("271C14")));
 
-	TSharedRef<SWidget> MakeTowerPortrait(UPaperSprite* Sprite)
+	TSharedRef<SWidget> MakeTowerPortrait(UTexture2D* Texture, UPaperSprite* Sprite)
 	{
 		TSharedRef<FSlateBrush> Brush = MakeShared<FSlateBrush>();
-		if (Sprite)
+		if (Texture)
+		{
+			Brush->SetResourceObject(Texture);
+			Brush->SetImageSize(FVector2D(Texture->GetSizeX(), Texture->GetSizeY()));
+		}
+		else if (Sprite)
 		{
 			const FSlateAtlasData Atlas = Sprite->GetSlateAtlasData();
 			Brush->SetResourceObject(Atlas.AtlasTexture);
@@ -110,10 +117,25 @@ UT10HUDWidget::UT10HUDWidget(const FObjectInitializer& ObjectInitializer)
 		TEXT("/Game/Team10/UI/TowerPanel/T_TowerResummon.T_TowerResummon"));
 	TowerSellTexture = Sell.Object;
 	TowerResummonTexture = Resummon.Object;
+	static ConstructorHelpers::FClassFinder<UT10AugmentPanelWidget> Augments(TEXT("/Game/Team10/UI/WBP_AugmentPanel"));
+	AugmentPanelClass = Augments.Class;
 
-	static ConstructorHelpers::FClassFinder<UT10AugmentPanelWidget> Panel(
-		TEXT("/Game/Team10/UI/WBP_AugmentPanel"));
-	AugmentPanelClass = Panel.Class;
+	static constexpr const TCHAR* TowerNames[] = {
+		TEXT("NormalAcherTower"), TEXT("NormalCastle"), TEXT("NormalMagicianTower"),
+		TEXT("RareArcherTower"), TEXT("RareCastle"), TEXT("RareMagicianTower"),
+		TEXT("EpicArcherTower"), TEXT("EpicCastle"), TEXT("EpicMagicianTower"),
+		TEXT("ElecTower"), TEXT("FireTower"), TEXT("IceTower"), TEXT("WindTower")
+	};
+	for (const TCHAR* Name : TowerNames)
+	{
+		const FString TextureName = FString::Printf(TEXT("T_Portrait_%s"), Name);
+		const FString Path = FString::Printf(TEXT("/Game/Team10/UI/TowerPanel/Portraits/%s.%s"), *TextureName, *TextureName);
+		ConstructorHelpers::FObjectFinder<UTexture2D> Portrait(*Path);
+		if (Portrait.Succeeded())
+		{
+			TowerPortraits.Add(FName(*FString::Printf(TEXT("SM_%s"), Name)), Portrait.Object);
+		}
+	}
 }
 
 void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
@@ -183,6 +205,9 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 		}));
 
 	const auto* White = FCoreStyle::Get().GetBrush("WhiteBrush");
+	const UStaticMeshComponent* MeshComponent = Cast<UStaticMeshComponent>(Tower.GetTowerVisual());
+	const UStaticMesh* Mesh = MeshComponent ? MeshComponent->GetStaticMesh() : nullptr;
+	UTexture2D* Portrait = Mesh ? TowerPortraits.FindRef(Mesh->GetFName()).Get() : nullptr;
 	UPaperSpriteComponent* Sprite = Tower.GetTowerSprite();
 	const TSharedRef<SWidget> PanelContent = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().FillHeight(1)
@@ -208,7 +233,7 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 							SNew(SVerticalBox)
 							+ SVerticalBox::Slot().FillHeight(1)
 							[
-								MakeTowerPortrait(Sprite ? Sprite->GetSprite() : nullptr)
+								MakeTowerPortrait(Portrait, Sprite ? Sprite->GetSprite() : nullptr)
 							]
 							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4, 0, 0)
 							[
@@ -285,6 +310,11 @@ bool UT10HUDWidget::IsPointerOverTowerInfo(const FVector2D& ScreenPosition) cons
 
 bool UT10HUDWidget::IsPointerOverHUDControl(const FVector2D& ScreenPosition) const
 {
+	if (AugmentPanel && AugmentPanel->IsVisible() && AugmentPanel->GetCachedGeometry().IsUnderLocation(ScreenPosition))
+	{
+		return true;
+	}
+
 	for (const FName ControlName : {FName(TEXT("Build_1")), FName(TEXT("Build_Button")), FName(TEXT("Pause")),
 		FName(TEXT("Retry")), FName(TEXT("DoubleSpeed")), FName(TEXT("Wave")), FName(TEXT("Time")),
 		FName(TEXT("Gold")), FName(TEXT("HP_Bar")), FName(TEXT("Mana"))})
