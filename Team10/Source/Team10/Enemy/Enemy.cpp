@@ -109,6 +109,16 @@ float AEnemy::TakeDamage(
         FMath::Min(CurrentHp, AcceptedDamage);
 
     CurrentHp -= AppliedDamage;
+    constexpr float FlashSeconds = 0.12f;
+    if (Sprite)
+    {
+        if (!GetWorldTimerManager().IsTimerActive(HitFlashTimer))
+        {
+            NormalSpriteColor = Sprite->GetSpriteColor();
+        }
+        Sprite->SetSpriteColor(NormalSpriteColor * FLinearColor(1.0f, 0.12f, 0.12f, 1.0f));
+        GetWorldTimerManager().SetTimer(HitFlashTimer, this, &AEnemy::RestoreHitColor, FlashSeconds, false);
+    }
 
     if (CurrentHp <= 0.0f)
     {
@@ -119,7 +129,8 @@ float AEnemy::TakeDamage(
             GM->NotifyEnemyKilled(ManaReward);
         }
 
-        Destroy();
+        Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        SetLifeSpan(FlashSeconds);
     }
 
     return AppliedDamage;
@@ -181,9 +192,18 @@ void AEnemy::Tick(float DeltaTime)
     }
 }
 
+void AEnemy::RestoreHitColor()
+{
+    if (Sprite && IsAlive())
+    {
+        Sprite->SetSpriteColor(NormalSpriteColor);
+    }
+}
+
 void AEnemy::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     GetWorldTimerManager().ClearTimer(BurnTimerHandle);
+    GetWorldTimerManager().ClearTimer(HitFlashTimer);
     Super::EndPlay(EndPlayReason);
 }
 
