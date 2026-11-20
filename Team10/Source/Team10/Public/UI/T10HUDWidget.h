@@ -39,8 +39,6 @@ public:
 	TObjectPtr<UEditableText> Gold;
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UProgressBar> HP_Bar;
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UEditableText> Mana;
 
 	UFUNCTION()
 	void OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase);
