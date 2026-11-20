@@ -10,10 +10,10 @@
 #include "DataTable/T10TimeOfDayData.h"
 #include "Blueprint/SlateBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
-#include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/EditableText.h"
+#include "Components/ProgressBar.h"
 #include "Components/Image.h"
 #include "Components/NativeWidgetHost.h"
 #include "Components/ScaleBox.h"
@@ -98,6 +98,14 @@ void UT10HUDWidget::NativeConstruct()
 	T10GameStateBase->OnGameSpeedChanged.AddDynamic(this, &UT10HUDWidget::OnGameSpeedChanged);
 	T10GameStateBase->OnPausedChanged.AddDynamic(this, &UT10HUDWidget::OnPausedChanged);
 	T10GameStateBase->OnTimeOfDayChanged.AddDynamic(this, &UT10HUDWidget::OnTimeOfDayChanged);
+
+	OnBaseHPChanged(T10GameStateBase->GetBaseHP(), T10GameStateBase->GetMaxBaseHP());
+
+	OnManaChanged(T10GameStateBase->GetMana());
+
+	OnRemainingEnemyChanged(T10GameStateBase->GetRemainingEnemyCount());
+
+	OnTimeOfDayChanged(T10GameStateBase->GetTimeOfDay());
 }
 
 void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)
@@ -112,14 +120,34 @@ void UT10HUDWidget::OnWaveChanged(int32 CurrentWave, int32 MaxValue)
 
 void UT10HUDWidget::OnBaseHPChanged(int32 CurrentHP, int32 MaxHP)
 {
+	if (!HP_Bar)
+	{
+		return;
+	}
+
+	const float HPPercent = MaxHP > 0 ? static_cast<float>(CurrentHP) / static_cast<float>(MaxHP) : 0.0f;
+
+	HP_Bar->SetPercent(HPPercent);
 }
 
 void UT10HUDWidget::OnManaChanged(int32 CurrentMana)
 {
+	if (!Mana)
+	{
+		return;
+	}
+
+	Mana->SetText(FText::AsNumber(CurrentMana));
 }
 
 void UT10HUDWidget::OnRemainingEnemyChanged(int32 RemainingEnemyCount)
 {
+	if (!Wave)
+	{
+		return;
+	}
+
+	Wave->SetText(FText::AsNumber(RemainingEnemyCount));
 }
 
 void UT10HUDWidget::OnGameSpeedChanged(float NewSpeed)
@@ -132,6 +160,15 @@ void UT10HUDWidget::OnPausedChanged(bool bNetPaused)
 
 void UT10HUDWidget::OnTimeOfDayChanged(ET10TimeOfDay NewTimeOfDay)
 {
+	AT10GameStateBase* GS = GetWorld()->GetGameState<AT10GameStateBase>();
+
+	if (!GS || !Time)
+	{
+		return;
+	}
+
+	const FT10TimeOfDayData TimeData = GS->GetTimeOfDayData();
+	Time->SetText(TimeData.DisplayName);
 }
 
 void UT10HUDWidget::HandleSummonClicked()
@@ -673,4 +710,5 @@ void UT10HUDWidget::OnClickedDoubleSpeedButton()
 
 void UT10HUDWidget::OnClickedBuildButton()
 {
+	HandleSummonClicked();
 }

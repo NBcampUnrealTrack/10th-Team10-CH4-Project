@@ -8,13 +8,14 @@
 
 class ATowerBase;
 class ATargetPoint;
+class AT10GameModeBase;
 class UButton;
 class UImage;
 class UNativeWidgetHost;
 class UPaperSpriteComponent;
-class AT10GameModeBase;
+class UEditableText;
+class UProgressBar;
 class UUserWidget;
-class UButton;
 
 UCLASS()
 class TEAM10_API UT10HUDWidget : public UUserWidget
@@ -28,6 +29,18 @@ public:
 	TObjectPtr<UButton> DoubleSpeed;
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> Retry;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> Build_Button;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UEditableText> Wave;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UEditableText> Time;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UEditableText> Gold;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UProgressBar> HP_Bar;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UEditableText> Mana;
 
 	UFUNCTION()
 	void OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase);
