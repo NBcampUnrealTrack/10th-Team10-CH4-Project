@@ -1,5 +1,7 @@
 #include "TowerBase.h"
 #include "Augment/T10AugmentSubsystem.h"
+#include "Camera/CameraComponent.h"
+#include "GameState/T10GameStateBase.h"
 
 #include "Enemy/Enemy.h"
 #include "Components/SceneComponent.h"
@@ -68,7 +70,9 @@ void ATowerBase::FaceCamera()
         return;
     }
 
-    FVector ToCamera = FacingTarget->GetActorLocation() - GetActorLocation();
+    const UCameraComponent* Camera = FacingTarget->FindComponentByClass<UCameraComponent>();
+    const FVector CameraLocation = Camera ? Camera->GetComponentLocation() : FacingTarget->GetActorLocation();
+    FVector ToCamera = CameraLocation - GetActorLocation();
     ToCamera.Z = 0.0f;
     if (ToCamera.IsNearlyZero())
     {
@@ -232,6 +236,54 @@ void ATowerBase::ConfirmPlacement()
     }
 }
 
+double ATowerBase::GetPlacementHeightOffset() const
+{
+    return Sprite ? FMath::Max(0.0, GetActorLocation().Z - Sprite->Bounds.GetBox().Min.Z) : 0.0;
+}
+
+bool ATowerBase::CanRelocate(int32 CurrentWave) const
+{
+    return bIsPlaced && !IsActorBeingDestroyed() && CurrentWave >= NextRelocationWave;
+}
+
+bool ATowerBase::TryRelocate(const FVector& Destination, int32 CurrentWave, ATowerBase* SwapTower)
+{
+    const FVector OriginalLocation = GetActorLocation();
+    if (!CanRelocate(CurrentWave) || Destination.ContainsNaN() || Destination.Equals(OriginalLocation, 1.0))
+    {
+        return false;
+    }
+
+    if (SwapTower && (SwapTower == this || SwapTower->GetWorld() != GetWorld() || !SwapTower->CanRelocate(CurrentWave)))
+    {
+        return false;
+    }
+
+    const double OriginalGroundZ = OriginalLocation.Z - GetPlacementHeightOffset();
+    if (!SetActorLocation(Destination, false, nullptr, ETeleportType::TeleportPhysics))
+    {
+        return false;
+    }
+
+    constexpr int32 RelocationCooldownWaves = 4;
+    if (SwapTower)
+    {
+        FVector SwapDestination = OriginalLocation;
+        SwapDestination.Z = OriginalGroundZ + SwapTower->GetPlacementHeightOffset();
+        if (!SwapTower->SetActorLocation(SwapDestination, false, nullptr, ETeleportType::TeleportPhysics))
+        {
+            SetActorLocation(OriginalLocation, false, nullptr, ETeleportType::TeleportPhysics);
+            return false;
+        }
+        SwapTower->NextRelocationWave = CurrentWave + RelocationCooldownWaves;
+        SwapTower->FaceCamera();
+    }
+
+    NextRelocationWave = CurrentWave + RelocationCooldownWaves;
+    FaceCamera();
+    return true;
+}
+
 void ATowerBase::StartAttackTimer()
 {
     // Repeated confirmation must not reset the attack cooldown.
@@ -340,9 +392,13 @@ float ATowerBase::GetEffectiveAttackDamage() const
 
 float ATowerBase::GetEffectiveAttackInterval() const
 {
-    const UT10AugmentSubsystem* Augments = GetWorld() ? GetWorld()->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
-    const float Bonus = Augments ? Augments->GetEffectValue(ET10AugmentEffect::TowerAttackSpeed) : 0.0f;
-    return FMath::Max(0.01f, AttackInterval / FMath::Max(0.01f, 1.0f + Bonus));
+    const UWorld* World = GetWorld();
+    const UT10AugmentSubsystem* Augments = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
+    const AT10GameStateBase* GameState = World ? World->GetGameState<AT10GameStateBase>() : nullptr;
+    const float AugmentBonus = Augments ? Augments->GetEffectValue(ET10AugmentEffect::TowerAttackSpeed) : 0.0f;
+    const float TimeOfDayMultiplier = GameState ? GameState->GetTowerAttackSpeedMultiplier() : 1.0f;
+    const float AttackSpeedMultiplier = (1.0f + AugmentBonus) * TimeOfDayMultiplier;
+    return FMath::Max(0.01f, AttackInterval / FMath::Max(0.01f, AttackSpeedMultiplier));
 }
 
 float ATowerBase::GetEffectiveAttackRadius() const

@@ -1,11 +1,16 @@
 #include "TowerSummoner.h"
 
+#include "Augment/T10AugmentSubsystem.h"
+#include "GameState/T10GameStateBase.h"
 #include "TowerBase.h"
 #include "Engine/World.h"
 #include "Templates/UnrealTemplate.h"
 
 namespace
 {
+    constexpr int32 LowestTowerStar = 1;
+    constexpr int32 HighestTowerStar = 4;
+
     bool IsUsableTowerClass(const TSubclassOf<ATowerBase>& TowerClass)
     {
         return IsValid(TowerClass.Get()) &&
@@ -40,8 +45,12 @@ ATowerBase* ATowerSummoner::GetPendingTower() const
 
 bool ATowerSummoner::CanSummon() const
 {
-    return !bSummoning && !IsActorBeingDestroyed() && GetPendingTower() == nullptr &&
-        NormalTowers.ContainsByPredicate(IsUsableTowerClass) &&
+    return !bSummoning && !IsActorBeingDestroyed() && GetPendingTower() == nullptr && HasUsableTowerPools();
+}
+
+bool ATowerSummoner::HasUsableTowerPools() const
+{
+    return NormalTowers.ContainsByPredicate(IsUsableTowerClass) &&
         RareTowers.ContainsByPredicate(IsUsableTowerClass) &&
         EpicTowers.ContainsByPredicate(IsUsableTowerClass) &&
         LegendaryTowers.ContainsByPredicate(IsUsableTowerClass);
@@ -56,34 +65,64 @@ ATowerBase* ATowerSummoner::SummonTower(const FTransform& SpawnTransform)
 
     // Also block reentrant requests from a tower's construction script or BeginPlay.
     TGuardValue<bool> SummoningGuard(bSummoning, true);
-    const int32 Roll = FMath::RandRange(1, 100);
-    ETowerSummonRarity Rarity;
-    const TArray<TSubclassOf<ATowerBase>>* Pool;
-    if (Roll <= 60)
+    const UT10AugmentSubsystem* Augments = GetWorld()->GetSubsystem<UT10AugmentSubsystem>();
+    const int32 Star = (Augments ? Augments : GetDefault<UT10AugmentSubsystem>())->RollSummonStar();
+    ATowerBase* Tower = SpawnUnplacedTower(Star, SpawnTransform, ESpawnActorCollisionHandlingMethod::Undefined);
+    if (Tower)
     {
-        Rarity = ETowerSummonRarity::Normal;
-        Pool = &NormalTowers;
+        PendingTower = Tower;
+        LastSummonedRarity = static_cast<ETowerSummonRarity>(Star - LowestTowerStar);
     }
-    else if (Roll <= 88)
+    return Tower;
+}
+
+const TArray<TSubclassOf<ATowerBase>>& ATowerSummoner::GetTowerPool(int32 Star) const
+{
+    switch (Star)
     {
-        Rarity = ETowerSummonRarity::Rare;
-        Pool = &RareTowers;
+    case 1: return NormalTowers;
+    case 2: return RareTowers;
+    case 3: return EpicTowers;
+    default: return LegendaryTowers;
     }
-    else if (Roll <= 98)
+}
+
+int32 ATowerSummoner::GetTowerStar(const ATowerBase& Tower) const
+{
+    const TSubclassOf<ATowerBase> TowerClass(Tower.GetClass());
+    if (Tower.SummonStar >= LowestTowerStar && Tower.SummonStar <= HighestTowerStar)
     {
-        Rarity = ETowerSummonRarity::Epic;
-        Pool = &EpicTowers;
-    }
-    else
-    {
-        Rarity = ETowerSummonRarity::Legendary;
-        Pool = &LegendaryTowers;
+        return GetTowerPool(Tower.SummonStar).Contains(TowerClass) ? Tower.SummonStar : 0;
     }
 
-    const TArray<TSubclassOf<ATowerBase>> Classes = GetUsableClasses(*Pool);
+    // A tower placed in the level can be identified when its class is in exactly one pool.
+    int32 FoundStar = 0;
+    for (int32 Star = LowestTowerStar; Star <= HighestTowerStar; ++Star)
+    {
+        if (GetTowerPool(Star).Contains(TowerClass))
+        {
+            if (FoundStar != 0)
+            {
+                return 0;
+            }
+            FoundStar = Star;
+        }
+    }
+    return FoundStar;
+}
+
+ATowerBase* ATowerSummoner::SpawnUnplacedTower(int32 Star, const FTransform& SpawnTransform,
+    ESpawnActorCollisionHandlingMethod CollisionHandling)
+{
+    const TArray<TSubclassOf<ATowerBase>> Classes = GetUsableClasses(GetTowerPool(Star));
+    if (Classes.IsEmpty())
+    {
+        return nullptr;
+    }
     const TSubclassOf<ATowerBase> TowerClass = Classes[FMath::RandRange(0, Classes.Num() - 1)];
-    ATowerBase* Tower = GetWorld()->SpawnActor<ATowerBase>(
-        TowerClass, SpawnTransform, FActorSpawnParameters());
+    FActorSpawnParameters SpawnParameters;
+    SpawnParameters.SpawnCollisionHandlingOverride = CollisionHandling;
+    ATowerBase* Tower = GetWorld()->SpawnActor<ATowerBase>(TowerClass, SpawnTransform, SpawnParameters);
     if (!IsValid(Tower) || Tower->IsActorBeingDestroyed())
     {
         return nullptr;
@@ -97,7 +136,81 @@ ATowerBase* ATowerSummoner::SummonTower(const FTransform& SpawnTransform)
         return nullptr;
     }
 
-    PendingTower = Tower;
-    LastSummonedRarity = Rarity;
+    Tower->SummonStar = Star;
     return Tower;
+}
+
+bool ATowerSummoner::CanResummonTower(const ATowerBase& Tower) const
+{
+    UWorld* World = GetWorld();
+    const AT10GameStateBase* GameState = World ? World->GetGameState<AT10GameStateBase>() : nullptr;
+    const int32 Star = GetTowerStar(Tower);
+    return !bSummoning && !IsActorBeingDestroyed() && IsValid(&Tower) && !Tower.IsActorBeingDestroyed() &&
+        Tower.GetWorld() == World && Tower.IsPlaced() && !Tower.IsHidden() && GameState &&
+        GameState->CanSummon() && !World->IsPaused() && Star >= LowestTowerStar && Star < HighestTowerStar &&
+        HasUsableTowerPools();
+}
+
+ATowerBase* ATowerSummoner::TryResummonTower(ATowerBase& Tower)
+{
+    if (!CanResummonTower(Tower))
+    {
+        return nullptr;
+    }
+
+    AT10GameStateBase* GameState = GetWorld()->GetGameState<AT10GameStateBase>();
+    if (GameState->GetMana() < ResummonManaCost)
+    {
+        return nullptr;
+    }
+
+    TGuardValue<bool> SummoningGuard(bSummoning, true);
+    const int32 Star = GetTowerStar(Tower);
+    const int32 Roll = FMath::RandRange(1, 100);
+    int32 NewStar = Star;
+    if (Roll <= 15)
+    {
+        NewStar = FMath::Max(LowestTowerStar, Star - 1);
+    }
+    else if (Roll > 90)
+    {
+        NewStar = FMath::Min(HighestTowerStar, Star + 2);
+    }
+    else if (Roll > 40)
+    {
+        NewStar = Star + 1;
+    }
+
+    if (NewStar == Star)
+    {
+        return GameState->TrySpendMana(ResummonManaCost) ? &Tower : nullptr;
+    }
+
+    // Use the replacement's default scale and preserve the position of the tower's base.
+    ATowerBase* Replacement = SpawnUnplacedTower(NewStar,
+        FTransform(Tower.GetActorRotation(), Tower.GetActorLocation()), ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if (!Replacement)
+    {
+        return nullptr;
+    }
+
+    FVector Location = Tower.GetActorLocation();
+    Location.Z += Replacement->GetPlacementHeightOffset() - Tower.GetPlacementHeightOffset();
+    if ((!Replacement->GetActorLocation().Equals(Location) && !Replacement->SetActorLocation(Location)) ||
+        !GameState->TrySpendMana(ResummonManaCost))
+    {
+        Replacement->Destroy();
+        return nullptr;
+    }
+
+    Replacement->NextRelocationWave = Tower.NextRelocationWave;
+    if (!Tower.Destroy())
+    {
+        Replacement->Destroy();
+        GameState->AddMana(ResummonManaCost);
+        return nullptr;
+    }
+
+    Replacement->ConfirmPlacement();
+    return Replacement;
 }

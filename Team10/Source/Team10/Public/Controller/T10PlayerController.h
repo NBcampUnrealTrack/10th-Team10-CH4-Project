@@ -21,6 +21,7 @@ protected:
 
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
+	virtual void PostProcessInput(float DeltaTime, bool bGamePaused) override;
 
 #pragma region Delegate
 
@@ -33,6 +34,7 @@ public:
 #pragma region Input
 
 private:
+	void UpdateCamera(float DeltaTime);
 	void OnPauseInput();
 	void OnOptionsInput();
 	void OnToggleSpeedInput();
@@ -48,6 +50,12 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Input")
 	TObjectPtr<UInputAction> ToggleSpeedAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "T10|Camera", meta = (ClampMin = "0.0"))
+	float CameraMoveSpeed = 1800.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "T10|Camera", meta = (ClampMin = "0.0"))
+	float CameraLookSensitivity = 0.57f;
 #pragma endregion
 
 };

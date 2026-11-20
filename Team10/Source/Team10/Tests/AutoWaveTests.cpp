@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Misc/AutomationTest.h"
+#include "Controller/T10PlayerController.h"
 #include "GameMode/T10GameModeBase.h"
 #include "GameState/T10GameStateBase.h"
 #include "Engine/Engine.h"
@@ -53,6 +54,7 @@ bool FAutoWaveTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Clear returns to preparation"), GS->GetPhase() == ET10GamePhase::Preparing);
     Advance(3.2f);
     TestEqual(TEXT("Next wave starts automatically"), GS->GetCurrentWave(), 2);
+    TestTrue(TEXT("Automatic start resets wave elapsed time"), GS->GetWaveElapsedTime() < 1.0f);
 
     // Exercise the selection completion route without requiring a UI player.
     ChangePhase(ET10GamePhase::AugmentSelect);
@@ -64,17 +66,29 @@ bool FAutoWaveTest::RunTest(const FString& Parameters)
 
     GM->NotifySpawnFinished();
     GM->RequestStartWave();
+    TestEqual(TEXT("Manual start resets wave elapsed time"), GS->GetWaveElapsedTime(), 0.0f);
     Advance(3.2f);
     TestEqual(TEXT("Manual start does not cause a second automatic start"), GS->GetCurrentWave(), 4);
     GM->NotifySpawnFinished();
+    AT10PlayerController* Player = World->SpawnActor<AT10PlayerController>();
+    TestNotNull(TEXT("Player controller for result pause"), Player);
     ChangePhase(ET10GamePhase::Defeat);
+    TestTrue(TEXT("Defeat pauses the world and game state"), World->IsPaused() && GS->GetIsPaused());
+    GM->RequestTogglePause();
+    TestTrue(TEXT("Normal pause toggle cannot resume after defeat"), World->IsPaused());
     Advance(4.0f);
     TestTrue(TEXT("Defeat cancels queued start"), GS->GetPhase() == ET10GamePhase::Defeat);
+    if (Player)
+    {
+        Player->SetPause(false);
+    }
+    GS->bIsPaused = false;
     GS->CurrentWave = 5;
     ChangePhase(ET10GamePhase::InWave);
     GM->NotifySpawnFinished();
     Advance(4.0f);
     TestTrue(TEXT("Final wave stays victorious"), GS->GetPhase() == ET10GamePhase::Victory);
+    TestTrue(TEXT("Victory pauses the world and game state"), World->IsPaused() && GS->GetIsPaused());
 
     World->DestroyWorld(false);
     GEngine->DestroyWorldContext(World);

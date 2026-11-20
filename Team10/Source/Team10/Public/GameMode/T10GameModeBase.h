@@ -73,7 +73,7 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
 	int32 InitialBaseHP = 0;
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
-	int32 InitialMana = 0;
+	int32 InitialMana = 200;
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
 	TArray<int32> AugmentWaves;
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
