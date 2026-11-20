@@ -15,6 +15,7 @@ class UNativeWidgetHost;
 class UPrimitiveComponent;
 class UEditableText;
 class UProgressBar;
+class UTexture2D;
 class UUserWidget;
 
 UCLASS()
@@ -23,6 +24,8 @@ class TEAM10_API UT10HUDWidget : public UUserWidget
 	GENERATED_BODY()
 	
 public:
+	UT10HUDWidget(const FObjectInitializer& ObjectInitializer);
+
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> Pause;
 	UPROPERTY(meta = (BindWidget))
@@ -80,9 +83,10 @@ private:
 	void HandleSummonClicked();
 
 	bool ShowPendingTower(ATowerBase& Tower);
-	void ShowResummonButton(ATowerBase& Tower, const FVector2D& ScreenPosition);
-	void HideResummonButton();
-	bool IsPointerOverResummonButton(const FVector2D& ScreenPosition) const;
+	void ShowTowerInfo(ATowerBase& Tower);
+	void HideTowerInfo();
+	bool IsPointerOverTowerInfo(const FVector2D& ScreenPosition) const;
+	bool IsPointerOverHUDControl(const FVector2D& ScreenPosition) const;
 	FReply BeginTowerDrag(ATowerBase& Tower, const FVector2D& ScreenPosition);
 	bool GetPlacementRay(const FVector2D& ScreenPosition, FVector& RayStart, FVector& RayDirection) const;
 	ATowerBase* FindPlacedTower(const FVector& RayStart, const FVector& RayDirection) const;
@@ -100,7 +104,13 @@ private:
 	TObjectPtr<UImage> TowerIcon;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UNativeWidgetHost> ResummonButtonHost;
+	TObjectPtr<UNativeWidgetHost> TowerInfoHost;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TowerSellTexture;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TowerResummonTexture;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPrimitiveComponent> RelocationPreview;

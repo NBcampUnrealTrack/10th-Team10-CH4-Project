@@ -49,6 +49,12 @@ namespace
     }
 }
 
+FText ATowerBase::GetTowerDisplayName() const
+{
+    const FTowerNameplateStyle* Style = FindNameplateStyle(GetClass());
+    return Style ? Style->Name : LOCTEXT("DefaultTower", "타워");
+}
+
 void ATowerBase::ShowNameplate()
 {
     const FTowerNameplateStyle* Style = FindNameplateStyle(GetClass());
@@ -60,7 +66,7 @@ void ATowerBase::ShowNameplate()
 
     const FBox Bounds = Visual->Bounds.GetBox();
     FVector Location = GetActorLocation();
-    Location.Z = Bounds.Max.Z + 28.0;
+    Location.Z = FMath::Max(Bounds.Max.Z, GetLaunchLocation().Z) + 28.0;
     TowerNameplate->SetWorldLocation(Location);
     TowerNameplate->SetSlateWidget(
         SNew(STextBlock)

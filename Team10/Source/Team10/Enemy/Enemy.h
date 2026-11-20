@@ -99,6 +99,9 @@ private:
     void TickBurn();
     void ScheduleBurnTick();
     FTimerHandle BurnTimerHandle;
+    FTimerHandle HitFlashTimer;
+    FLinearColor NormalSpriteColor = FLinearColor::White;
+    void RestoreHitColor();
     float ActiveBurnDamagePerSecond = 0.0f;
     double BurnExpiresAt = 0.0;
     double LastBurnDamageTime = 0.0;

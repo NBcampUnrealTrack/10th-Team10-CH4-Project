@@ -9,12 +9,23 @@
 class AEnemy;
 class ATowerProjectile;
 class USceneComponent;
+class UPaperSprite;
 class UPaperSpriteComponent;
 class USphereComponent;
 class UPrimitiveComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UWidgetComponent;
+class UPointLightComponent;
+
+UENUM(BlueprintType)
+enum class ETowerAttackStyle : uint8
+{
+    Generic,
+    Crossbow,
+    Magic,
+    Sand
+};
 
 UCLASS()
 class TEAM10_API ATowerBase : public AActor
@@ -35,6 +46,11 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "Tower|Placement")
     bool IsPlaced() const { return bIsPlaced; }
+
+    FText GetTowerDisplayName() const;
+    UPaperSpriteComponent* GetTowerSprite() const { return Sprite.Get(); }
+    bool CanSell() const;
+    bool TrySell();
 
     double GetPlacementHeightOffset() const;
     UPrimitiveComponent* GetTowerVisual() const;
@@ -145,6 +161,39 @@ private:
 
     int32 SummonStar = 0;
     int32 NextRelocationWave = 0;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Tower|Attack Visuals")
+    ETowerAttackStyle AttackStyle = ETowerAttackStyle::Generic;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Tower|Attack Visuals", meta = (ClampMin = "1", ClampMax = "4"))
+    int32 AttackVisualTier = 1;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Tower|Attack Visuals")
+    TObjectPtr<UStaticMesh> AttackLauncherMesh;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Tower|Attack Visuals")
+    TObjectPtr<UPaperSprite> AttackProjectileSprite;
+
+    UPROPERTY(VisibleAnywhere, Category = "Tower|Attack Visuals")
+    TObjectPtr<UStaticMeshComponent> AttackLauncher;
+
+    UPROPERTY(VisibleAnywhere, Category = "Tower|Attack Visuals")
+    TObjectPtr<UPaperSpriteComponent> AttackPreviewSprite;
+
+    UPROPERTY(VisibleAnywhere, Category = "Tower|Attack Visuals")
+    TObjectPtr<UPointLightComponent> AttackChargeLight;
+
+    void InitializeAttackVisuals();
+    void UpdateAttackVisuals(float DeltaSeconds);
+    FVector GetLaunchLocation() const;
+    void AimAttackLauncher(const AEnemy& Target, float DeltaSeconds);
+    void PlayAttackVisuals();
+
+    TWeakObjectPtr<AEnemy> VisualAttackTarget;
+    FVector AttackPreviewScale = FVector::OneVector;
+    double LastAttackVisualTime = -1.0;
+    double ChargeStartTime = -1.0;
+    double NextAimUpdate = 0.0;
 
     void TryAttack();
     void StartAttackTimer();

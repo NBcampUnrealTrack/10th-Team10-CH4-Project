@@ -5,6 +5,7 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/DamageType.h"
 #include "Kismet/GameplayStatics.h"
+#include "PaperSprite.h"
 #include "PaperSpriteComponent.h"
 
 ATowerProjectile::ATowerProjectile()
@@ -22,14 +23,14 @@ ATowerProjectile::ATowerProjectile()
 
 void ATowerProjectile::BeginPlay()
 {
-    Sprite->SetRelativeScale3D(Sprite->GetRelativeScale3D() * 2.0);
-    // Preserve the sprite plane/orientation configured in the Blueprint.
-    Sprite->SetRelativeRotation(
-        Sprite->GetRelativeRotation().Quaternion() * SpriteRotationOffset.Quaternion());
+    ApplyAttackSprite(*Sprite, AttackSpriteVariant, AttackVisualTier, bUseSandArc);
+    OriginalSpritePosition = Sprite->GetRelativeLocation();
 
     if (AEnemy* TargetEnemy = Target.Get())
     {
-        FaceDirection(TargetEnemy->GetActorLocation() - GetActorLocation());
+        const FVector Direction = TargetEnemy->GetActorLocation() - GetActorLocation();
+        InitialTargetDistance = Direction.Size();
+        FaceDirection(Direction);
     }
 
     Super::BeginPlay();
@@ -49,6 +50,47 @@ void ATowerProjectile::InitializeProjectile(AEnemy* InTarget, float InDamage,
     Target = InTarget;
     Damage = FMath::IsFinite(InDamage) ? FMath::Max(0.0f, InDamage) : 0.0f;
     DamageInstigator = InDamageInstigator;
+}
+
+void ATowerProjectile::ApplyAttackSprite(UPaperSpriteComponent& Destination, UPaperSprite* Variant,
+    int32 VisualTier, bool bSandArc) const
+{
+    UPaperSprite* Original = Sprite->GetSprite();
+    constexpr float SizeByTier[] = {2.0f, 2.6f, 3.3f, 4.1f};
+    const int32 Tier = FMath::Clamp<int32>(VisualTier, 1, UE_ARRAY_COUNT(SizeByTier)) - 1;
+    const float Size = SizeByTier[Tier] * 0.7f;
+    const FVector TierScale = bSandArc ? FVector(Size * (1.0f + 0.08f * Tier), Size, Size) : FVector(Size);
+    FVector Scale = Sprite->GetRelativeScale3D() * TierScale;
+
+    if (Variant)
+    {
+        const double OriginalSize = Original ? Original->GetRenderBounds().BoxExtent.GetMax() : 12.0;
+        const double VariantSize = Variant->GetRenderBounds().BoxExtent.GetMax();
+        if (OriginalSize > UE_SMALL_NUMBER && VariantSize > UE_SMALL_NUMBER)
+        {
+            Scale *= OriginalSize / VariantSize;
+        }
+        Destination.SetSprite(Variant);
+        Destination.SetMaterial(0, Variant->GetDefaultMaterial());
+        Destination.SetSpriteColor(FLinearColor::White);
+        Destination.SetRelativeRotation(FRotator::ZeroRotator);
+    }
+    else
+    {
+        Destination.SetSprite(Original);
+        Destination.SetMaterial(0, Sprite->GetMaterial(0));
+        Destination.SetSpriteColor(Sprite->GetSpriteColor());
+        Destination.SetRelativeRotation(Sprite->GetRelativeRotation().Quaternion() * SpriteRotationOffset.Quaternion());
+    }
+    Destination.SetRelativeScale3D(Scale);
+}
+
+void ATowerProjectile::ConfigureAttackVisuals(float SpeedScale, int32 VisualTier, bool bSandArc, UPaperSprite* Variant)
+{
+    SpeedMultiplier = SpeedScale;
+    AttackVisualTier = VisualTier;
+    bUseSandArc = bSandArc;
+    AttackSpriteVariant = Variant;
 }
 
 void ATowerProjectile::InitializeSlow(float InRatio, float InDuration, float InChance)
@@ -86,7 +128,7 @@ void ATowerProjectile::Tick(float DeltaTime)
     const FVector TargetLocation = TargetEnemy->GetActorLocation();
     const FVector ToTarget = TargetLocation - CurrentLocation;
     const float DistanceToTarget = ToTarget.Size();
-    const float StepDistance = MoveSpeed * FMath::Max(0.0f, DeltaTime);
+    const float StepDistance = MoveSpeed * SpeedMultiplier * FMath::Max(0.0f, DeltaTime);
 
     // Update even on the impact frame, before moving onto the target.
     FaceDirection(ToTarget);
@@ -100,6 +142,13 @@ void ATowerProjectile::Tick(float DeltaTime)
     }
 
     SetActorLocation(CurrentLocation + ToTarget / DistanceToTarget * StepDistance);
+    if (bUseSandArc && InitialTargetDistance > KINDA_SMALL_NUMBER)
+    {
+        const float Progress = FMath::Clamp(1.0f - (DistanceToTarget - StepDistance) / InitialTargetDistance, 0.0f, 1.0f);
+        const double ArcHeight = FMath::Sin(PI * Progress) * (50.0 + 15.0 * AttackVisualTier);
+        Sprite->SetRelativeLocation(OriginalSpritePosition +
+            GetActorTransform().InverseTransformVectorNoScale(FVector(0.0, 0.0, ArcHeight)));
+    }
 }
 
 void ATowerProjectile::HitTarget()

@@ -7,6 +7,7 @@
 class AEnemy;
 class AController;
 class USceneComponent;
+class UPaperSprite;
 class UPaperSpriteComponent;
 
 UCLASS()
@@ -21,6 +22,10 @@ public:
     // Call before FinishSpawning so BeginPlay has a valid target.
     void InitializeProjectile(AEnemy* InTarget, float InDamage,
         AController* InDamageInstigator);
+
+    void ConfigureAttackVisuals(float SpeedScale, int32 VisualTier, bool bSandArc, UPaperSprite* Variant);
+    void ApplyAttackSprite(UPaperSpriteComponent& Destination, UPaperSprite* Variant, int32 VisualTier, bool bSandArc) const;
+    UPaperSpriteComponent* GetVisualSprite() const { return Sprite.Get(); }
 
     void InitializeSlow(float InRatio, float InDuration, float InChance);
     void InitializeBurn(float InDamagePerSecond, float InDuration, float InChance);
@@ -55,5 +60,13 @@ private:
     float BurnDamagePerSecond = 0.0f;
     float BurnDuration = 0.0f;
     float BurnChance = 0.0f;
+    UPROPERTY(Transient)
+    TObjectPtr<UPaperSprite> AttackSpriteVariant;
+
+    FVector OriginalSpritePosition = FVector::ZeroVector;
+    float SpeedMultiplier = 1.0f;
+    float InitialTargetDistance = 0.0f;
+    int32 AttackVisualTier = 1;
+    bool bUseSandArc = false;
     bool bHasHit = false;
 };
