@@ -7,10 +7,12 @@
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/WidgetComponent.h"
 #include "PaperSpriteComponent.h"
 #include "Paper2DModule.h"
 #include "TowerProjectile.h"
+#include "TowerSummoner.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -34,6 +36,22 @@ ATowerBase::ATowerBase()
     TowerMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TowerMeshComponent"));
     TowerMeshComponent->SetupAttachment(SceneRoot);
     TowerMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+    AttackLauncher = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("AttackLauncher"));
+    AttackLauncher->SetupAttachment(SceneRoot);
+    AttackLauncher->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+    AttackPreviewSprite = CreateDefaultSubobject<UPaperSpriteComponent>(TEXT("AttackPreviewSprite"));
+    AttackPreviewSprite->SetupAttachment(AttackLauncher);
+    AttackPreviewSprite->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    AttackPreviewSprite->SetVisibility(false);
+
+    AttackChargeLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("AttackChargeLight"));
+    AttackChargeLight->SetupAttachment(AttackLauncher);
+    AttackChargeLight->SetMobility(EComponentMobility::Movable);
+    AttackChargeLight->SetCastShadows(false);
+    AttackChargeLight->SetIntensity(0.0f);
+    AttackChargeLight->SetVisibility(false);
 
     TowerNameplate = CreateDefaultSubobject<UWidgetComponent>(TEXT("TowerNameplate"));
     TowerNameplate->SetupAttachment(SceneRoot);
@@ -136,13 +154,9 @@ void ATowerBase::TryAttack()
         return;
     }
 
-    FVector LaunchLocation = GetActorLocation();
-    if (const UPrimitiveComponent* Visual = GetTowerVisual())
-    {
-        LaunchLocation.Z = Visual->Bounds.GetBox().Max.Z;
-    }
-
-    const FTransform SpawnTransform(FRotator::ZeroRotator, LaunchLocation);
+    AimAttackLauncher(*Target, 0.0f);
+    const bool bSandAttack = AttackStyle == ETowerAttackStyle::Sand;
+    const FTransform SpawnTransform(FRotator::ZeroRotator, GetLaunchLocation());
     ATowerProjectile* Projectile = GetWorld()->SpawnActorDeferred<ATowerProjectile>(
         ProjectileClass, SpawnTransform, this, GetInstigator(),
         ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
@@ -153,9 +167,14 @@ void ATowerBase::TryAttack()
     }
 
     Projectile->InitializeProjectile(Target, GetEffectiveAttackDamage(), GetInstigatorController());
+    const float AttackIntervalSpeedScale = FMath::Clamp(1.0f / GetEffectiveAttackInterval(), 0.55f, 2.8f);
+    const float ProjectileSpeedScale = AttackIntervalSpeedScale *
+        (AttackStyle == ETowerAttackStyle::Crossbow ? 1.5f : 1.0f);
+    Projectile->ConfigureAttackVisuals(ProjectileSpeedScale, AttackVisualTier, bSandAttack, AttackProjectileSprite);
     Projectile->InitializeSlow(SlowRatio, SlowDuration, SlowChance);
     Projectile->InitializeBurn(BurnDamagePerSecond, BurnDuration, BurnChance);
     Projectile->FinishSpawning(SpawnTransform);
+    PlayAttackVisuals();
 }
 
 AEnemy* ATowerBase::FindTarget() const
@@ -190,6 +209,7 @@ void ATowerBase::OnConstruction(const FTransform& Transform)
 {
     Super::OnConstruction(Transform);
     UpdateTowerVisual();
+    InitializeAttackVisuals();
 
     FaceCamera();
 
@@ -202,6 +222,7 @@ void ATowerBase::BeginPlay()
 {
     Sprite->SetRelativeScale3D(Sprite->GetRelativeScale3D() * 1.5);
     UpdateTowerVisual();
+    InitializeAttackVisuals();
     Super::BeginPlay();
 
     if (UT10AugmentSubsystem* Augments = GetWorld()->GetSubsystem<UT10AugmentSubsystem>())
@@ -264,6 +285,31 @@ void ATowerBase::ConfirmPlacement()
     {
         StartAttackTimer();
     }
+}
+
+bool ATowerBase::CanSell() const
+{
+    UWorld* World = GetWorld();
+    const AT10GameStateBase* GameState = World ? World->GetGameState<AT10GameStateBase>() : nullptr;
+    return HasAuthority() && bIsPlaced && !IsHidden() && !IsActorBeingDestroyed() &&
+        GameState && !World->IsPaused() && GameState->CanSummon();
+}
+
+bool ATowerBase::TrySell()
+{
+    if (!CanSell())
+    {
+        return false;
+    }
+
+    AT10GameStateBase* GameState = GetWorld()->GetGameState<AT10GameStateBase>();
+    if (!Destroy())
+    {
+        return false;
+    }
+
+    GameState->AddMana(ATowerSummoner::SellManaRefund);
+    return true;
 }
 
 double ATowerBase::GetPlacementHeightOffset() const
@@ -504,5 +550,6 @@ void ATowerBase::Tick(float DeltaSeconds)
     if (bIsPlaced)
     {
         FaceCamera();
+        UpdateAttackVisuals(DeltaSeconds);
     }
 }
