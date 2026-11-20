@@ -21,6 +21,9 @@ namespace T10Augment
 	constexpr float LightningInterval = 10.0f;
 	constexpr float HeatWaveInterval = 1.0f;
 
+	// UI 담당이 만든 증강 선택 WBP 위치 (없으면 코드로 만든 임시 화면 사용)
+	inline const TCHAR* SelectWidgetClassPath = TEXT("/Game/Team10/UI/WBP_AugmentSelect.WBP_AugmentSelect_C");
+
 	// 소환 기본 확률 (%), TowerSummoner와 같은 값
 	constexpr float SummonBaseStar1 = 60.0f;
 	constexpr float SummonBaseStar2 = 28.0f;

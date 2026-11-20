@@ -81,6 +81,27 @@ namespace
 		return Property->GetPropertyValue_InContainer(Object);
 	}
 
+	// UI 담당이 만든 WBP가 있으면 그걸 쓰고, 없으면 코드로 만든 임시 화면을 씀
+	UClass* GetSelectWidgetClass()
+	{
+		static TWeakObjectPtr<UClass> CachedClass;
+		if (CachedClass.IsValid())
+		{
+			return CachedClass.Get();
+		}
+
+		UClass* DesignedClass = StaticLoadClass(UT10AugmentSelectWidget::StaticClass(), nullptr,
+			T10Augment::SelectWidgetClassPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (DesignedClass)
+		{
+			UE_LOG(LogTemp, Log, TEXT("증강 선택 화면: %s 사용"), *DesignedClass->GetName());
+			CachedClass = DesignedClass;
+			return DesignedClass;
+		}
+
+		return UT10AugmentSelectWidget::StaticClass();
+	}
+
 	void ShowAugmentMessage(const FString& Message)
 	{
 		UE_LOG(LogTemp, Log, TEXT("%s"), *Message);
@@ -216,7 +237,7 @@ void UT10AugmentSubsystem::OpenSelection()
 		return;
 	}
 
-	SelectWidget = CreateWidget<UT10AugmentSelectWidget>(PC, UT10AugmentSelectWidget::StaticClass());
+	SelectWidget = CreateWidget<UT10AugmentSelectWidget>(PC, GetSelectWidgetClass());
 	if (!SelectWidget)
 	{
 		return;

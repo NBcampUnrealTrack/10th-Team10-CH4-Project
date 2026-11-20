@@ -23,9 +23,7 @@ void UT10AugmentSelectWidget::NativeOnInitialized()
 
 void UT10AugmentSelectWidget::SetupOptions(const TArray<FT10AugmentData>& InOptions)
 {
-	UWorld* World = GetWorld();
-	const UT10AugmentSubsystem* AugmentSubsystem = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
-
+	// WBP로 디자인한 경우 OptionButtons가 비어 있으므로 아래는 건너뛰고 OnOptionsUpdated만 호출됨
 	for (int32 Index = 0; Index < OptionButtons.Num(); ++Index)
 	{
 		const bool bHasOption = InOptions.IsValidIndex(Index);
@@ -45,18 +43,35 @@ void UT10AugmentSelectWidget::SetupOptions(const TArray<FT10AugmentData>& InOpti
 		OptionButtons[Index]->SetBackgroundColor(T10Augment::GetGroupColor(Option.Group));
 		NameTexts[Index]->SetText(Option.DisplayName);
 		DescriptionTexts[Index]->SetText(Option.Description);
-
-		// 그룹 이름과 세트 진행 상황: 선택 시 2개 이상이 되면 세트 배율 표시
-		const int32 OwnedCount = AugmentSubsystem ? AugmentSubsystem->GetOwnedCountInGroup(Option.Group) : 0;
-		const int32 NextCount = OwnedCount + 1;
-		const FString GroupName = T10Augment::GetGroupDisplayName(Option.Group).ToString();
-		const FString GroupInfo = NextCount >= 2
-			? FString::Printf(TEXT("[%s] 보유 %d/3 · 선택 시 x%.1f"), *GroupName, OwnedCount, T10Augment::GetSetMultiplier(NextCount))
-			: FString::Printf(TEXT("[%s] 보유 %d/3"), *GroupName, OwnedCount);
-		GroupTexts[Index]->SetText(FText::FromString(GroupInfo));
+		GroupTexts[Index]->SetText(GetOptionGroupInfo(Option));
 	}
 
 	OnOptionsUpdated(InOptions);
+}
+
+// 그룹 이름과 세트 진행 상황: 선택 시 2개 이상이 되면 세트 배율 표시
+FText UT10AugmentSelectWidget::GetOptionGroupInfo(const FT10AugmentData& Option) const
+{
+	UWorld* World = GetWorld();
+	const UT10AugmentSubsystem* AugmentSubsystem = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
+
+	const int32 OwnedCount = AugmentSubsystem ? AugmentSubsystem->GetOwnedCountInGroup(Option.Group) : 0;
+	const int32 NextCount = OwnedCount + 1;
+	const FString GroupName = T10Augment::GetGroupDisplayName(Option.Group).ToString();
+	const FString GroupInfo = NextCount >= 2
+		? FString::Printf(TEXT("[%s] 보유 %d/3 · 선택 시 x%.1f"), *GroupName, OwnedCount, T10Augment::GetSetMultiplier(NextCount))
+		: FString::Printf(TEXT("[%s] 보유 %d/3"), *GroupName, OwnedCount);
+	return FText::FromString(GroupInfo);
+}
+
+FText UT10AugmentSelectWidget::GetGroupName(ET10AugmentGroup Group)
+{
+	return T10Augment::GetGroupDisplayName(Group);
+}
+
+FLinearColor UT10AugmentSelectWidget::GetGroupColor(ET10AugmentGroup Group)
+{
+	return T10Augment::GetGroupColor(Group);
 }
 
 void UT10AugmentSelectWidget::SelectOption(int32 OptionIndex)
