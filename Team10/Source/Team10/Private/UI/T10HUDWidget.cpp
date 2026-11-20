@@ -136,12 +136,13 @@ void UT10HUDWidget::OnBaseHPChanged(int32 CurrentHP, int32 MaxHP)
 
 void UT10HUDWidget::OnManaChanged(int32 CurrentMana)
 {
-	if (!Mana)
+	// 마나가 Gold 텍스트와 연동되어 있어서 Gold로 대체.
+	if (!Gold)
 	{
 		return;
 	}
 
-	Mana->SetText(FText::AsNumber(CurrentMana));
+	Gold->SetText(FText::AsNumber(CurrentMana));
 }
 
 void UT10HUDWidget::OnRemainingEnemyChanged(int32 RemainingEnemyCount)
