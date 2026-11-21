@@ -11,6 +11,9 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Overlay.h"
+#include "Components/NativeWidgetHost.h"
+#include "Rendering/DrawElements.h"
+#include "Widgets/SLeafWidget.h"
 #include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
@@ -23,6 +26,35 @@ namespace
 	const FLinearColor AugmentIvory(FColor::FromHex(TEXT("F1E1C3")));
 	const FLinearColor CardBlack(FColor::FromHex(TEXT("11100E")));
 	const FLinearColor InnerGold(FColor::FromHex(TEXT("795A31")));
+	class SAugmentRefreshIcon final : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SAugmentRefreshIcon) {}
+		SLATE_END_ARGS()
+		void Construct(const FArguments&) {}
+
+		FVector2D ComputeDesiredSize(float) const override { return FVector2D(24, 24); }
+
+		int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
+			FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool bParentEnabled) const override
+		{
+			const FVector2f Center = FVector2f(Geometry.GetLocalSize()) * 0.5f;
+			TArray<FVector2f> Arc;
+			for (int32 Index = 0; Index <= 24; ++Index)
+			{
+				const float Angle = FMath::DegreesToRadians(20.0f + Index * (300.0f / 24.0f));
+				Arc.Add(Center + FVector2f(FMath::Cos(Angle), FMath::Sin(Angle)) * 8.0f);
+			}
+			const FVector2f Tip = Arc.Last();
+			const TArray<FVector2f> Arrow = {Tip + FVector2f(-6, 1), Tip, Tip + FVector2f(-1, -6)};
+			const ESlateDrawEffect Effect = bParentEnabled ? ESlateDrawEffect::None : ESlateDrawEffect::DisabledEffect;
+			const FLinearColor Tint = bParentEnabled ? AugmentGold : InnerGold;
+			FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), Arc, Effect, Tint, true, 2.4f);
+			FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), Arrow, Effect, Tint, true, 2.4f);
+			return Layer;
+		}
+	};
+
 }
 
 void UT10AugmentSelectWidget::NativeOnInitialized()
@@ -114,15 +146,15 @@ void UT10AugmentSelectWidget::FadeTo(float TargetOpacity, float Duration, FSimpl
 
 void UT10AugmentSelectWidget::SetupOptions(const TArray<FT10AugmentData>& InOptions)
 {
+	UWorld* World = GetWorld();
+	const UT10AugmentSubsystem* Subsystem = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
 	for (int32 Index = 0; Index < OptionButtons.Num(); ++Index)
 	{
 		const bool bHasOption = InOptions.IsValidIndex(Index);
 
 		// 버튼을 감싼 카드까지 숨겨야 빈 자리가 남지 않음
-		if (UWidget* Card = CardVisuals[Index]->GetParent())
-		{
-			Card->SetVisibility(bHasOption ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-		}
+		OptionColumns[Index]->SetVisibility(bHasOption ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		RefreshButtons[Index]->SetIsEnabled(Subsystem && Subsystem->CanRefreshOption(Index));
 
 		if (!bHasOption)
 		{
@@ -166,7 +198,7 @@ FLinearColor UT10AugmentSelectWidget::GetGroupColor(ET10AugmentGroup Group)
 void UT10AugmentSelectWidget::SelectOption(int32 OptionIndex)
 {
 	if (SelectedOption != INDEX_NONE || !OptionButtons.IsValidIndex(OptionIndex) ||
-		CardVisuals[OptionIndex]->GetParent()->GetVisibility() == ESlateVisibility::Collapsed)
+		OptionColumns[OptionIndex]->GetVisibility() == ESlateVisibility::Collapsed)
 	{
 		return;
 	}
@@ -175,6 +207,10 @@ void UT10AugmentSelectWidget::SelectOption(int32 OptionIndex)
 	if (UT10AugmentSubsystem* AugmentSubsystem = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr)
 	{
 		SelectedOption = OptionIndex;
+		for (UButton* RefreshButton : RefreshButtons)
+		{
+			RefreshButton->SetIsEnabled(false);
+		}
 		UButton* Button = OptionButtons[OptionIndex];
 		FButtonStyle Style = Button->GetStyle();
 		const FSlateRoundedBoxBrush Highlight(
@@ -229,7 +265,10 @@ void UT10AugmentSelectWidget::BuildSelectionLayout()
 		USizeBox* Card = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 		Card->SetWidthOverride(300.0f);
 		Card->SetMinDesiredHeight(380.0f);
-		UHorizontalBoxSlot* CardSlot = OptionRow->AddChildToHorizontalBox(Card);
+		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+		UHorizontalBoxSlot* CardSlot = OptionRow->AddChildToHorizontalBox(Column);
+		Column->AddChildToVerticalBox(Card)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		OptionColumns.Add(Column);
 		CardSlot->SetPadding(FMargin(20.0f, 12.0f));
 
 		UButton* OptionButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
@@ -297,11 +336,34 @@ void UT10AugmentSelectWidget::BuildSelectionLayout()
 		DescriptionText->SetAutoWrapText(true);
 		CardContent->AddChildToVerticalBox(DescriptionText);
 
+		UButton* RefreshButton = WidgetTree->ConstructWidget<UButton>();
+		FButtonStyle RefreshStyle = CardStyle;
+		RefreshStyle.SetDisabled(FSlateRoundedBoxBrush(CardBlack, 8.0f, InnerGold, 1.0f));
+		RefreshButton->SetStyle(RefreshStyle);
+		const FText RefreshText = NSLOCTEXT("T10Augment", "RefreshCard", "새로고침");
+		RefreshButton->SetToolTipText(RefreshText);
+		UNativeWidgetHost* RefreshIcon = WidgetTree->ConstructWidget<UNativeWidgetHost>();
+		RefreshIcon->SetContent(SNew(SAugmentRefreshIcon));
+		RefreshIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
+		RefreshButton->SetContent(RefreshIcon);
+		USizeBox* RefreshSize = WidgetTree->ConstructWidget<USizeBox>();
+		RefreshSize->SetWidthOverride(56.0f);
+		RefreshSize->SetHeightOverride(46.0f);
+		RefreshSize->SetContent(RefreshButton);
+		UVerticalBoxSlot* RefreshSlot = Column->AddChildToVerticalBox(RefreshSize);
+		RefreshSlot->SetHorizontalAlignment(HAlign_Center);
+		RefreshSlot->SetPadding(FMargin(0, 36, 0, 0));
+		RefreshButtons.Add(RefreshButton);
+
 		OptionButtons.Add(OptionButton);
 		GroupTexts.Add(GroupText);
 		NameTexts.Add(NameText);
 		DescriptionTexts.Add(DescriptionText);
 	}
+
+	RefreshButtons[0]->OnClicked.AddDynamic(this, &UT10AugmentSelectWidget::HandleRefresh0Clicked);
+	RefreshButtons[1]->OnClicked.AddDynamic(this, &UT10AugmentSelectWidget::HandleRefresh1Clicked);
+	RefreshButtons[2]->OnClicked.AddDynamic(this, &UT10AugmentSelectWidget::HandleRefresh2Clicked);
 
 	OptionButtons[0]->OnClicked.AddDynamic(this, &UT10AugmentSelectWidget::HandleOption0Clicked);
 	OptionButtons[1]->OnClicked.AddDynamic(this, &UT10AugmentSelectWidget::HandleOption1Clicked);
@@ -321,6 +383,24 @@ UTextBlock* UT10AugmentSelectWidget::CreateText(const FText& InText, int32 FontS
 
 	return TextBlock;
 }
+
+void UT10AugmentSelectWidget::RefreshOption(int32 OptionIndex)
+{
+	if (SelectedOption != INDEX_NONE)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (UT10AugmentSubsystem* Subsystem = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr)
+	{
+		Subsystem->RefreshOption(OptionIndex);
+	}
+}
+
+void UT10AugmentSelectWidget::HandleRefresh0Clicked() { RefreshOption(0); }
+void UT10AugmentSelectWidget::HandleRefresh1Clicked() { RefreshOption(1); }
+void UT10AugmentSelectWidget::HandleRefresh2Clicked() { RefreshOption(2); }
 
 void UT10AugmentSelectWidget::HandleOption0Clicked()
 {

@@ -9,6 +9,7 @@
 class UButton;
 class UTextBlock;
 class UOverlay;
+class UVerticalBox;
 
 // 증강 선택 화면
 UCLASS()
@@ -49,6 +50,14 @@ protected:
 
 private:
 	void BuildSelectionLayout();
+	void RefreshOption(int32 OptionIndex);
+
+	UFUNCTION()
+	void HandleRefresh0Clicked();
+	UFUNCTION()
+	void HandleRefresh1Clicked();
+	UFUNCTION()
+	void HandleRefresh2Clicked();
 	void FadeTo(float TargetOpacity, float Duration, FSimpleDelegate OnFinished, float Delay = 0.0f);
 	UTextBlock* CreateText(const FText& InText, int32 FontSize, const FLinearColor& Color);
 
@@ -72,6 +81,12 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UButton>> OptionButtons;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UButton>> RefreshButtons;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UVerticalBox>> OptionColumns;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UTextBlock>> GroupTexts;

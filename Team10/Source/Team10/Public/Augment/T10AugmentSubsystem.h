@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
@@ -36,6 +36,8 @@ public:
 	// 선택 화면에서 호출
 	UFUNCTION(BlueprintCallable, Category = "T10|Augment")
 	void SelectAugment(int32 OptionIndex);
+	bool CanRefreshOption(int32 OptionIndex) const;
+	void RefreshOption(int32 OptionIndex);
 
 	// 보유한 증강의 효과 합계 (세트 배율 포함, 0.15 = 15%)
 	UFUNCTION(BlueprintPure, Category = "T10|Augment")
@@ -84,6 +86,7 @@ private:
 
 	void BuildTempAugmentPool();
 	void RollOptions();
+	bool IsRefreshCandidate(FName AugmentId) const;
 	void CloseSelection();
 	void NotifySelectionComplete();
 
@@ -113,6 +116,8 @@ private:
 
 	UPROPERTY()
 	TArray<FT10AugmentData> CurrentOptions;
+
+	TMap<int32, FName> RefreshedOptions;
 
 	UPROPERTY()
 	TArray<FT10AugmentData> OwnedAugments;

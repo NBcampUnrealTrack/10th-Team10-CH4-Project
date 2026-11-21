@@ -1,4 +1,4 @@
-﻿#include "Augment/T10AugmentSubsystem.h"
+#include "Augment/T10AugmentSubsystem.h"
 #include "Augment/T10AugmentSelectWidget.h"
 #include "GameMode/T10GameModeBase.h"
 #include "GameState/T10GameStateBase.h"
@@ -292,6 +292,43 @@ void UT10AugmentSubsystem::PrintStatus() const
 	}
 }
 
+bool UT10AugmentSubsystem::IsRefreshCandidate(FName AugmentId) const
+{
+	return !IsOwned(AugmentId)
+		&& !CurrentOptions.ContainsByPredicate([AugmentId](const FT10AugmentData& Option) { return Option.AugmentId == AugmentId; })
+		&& !RefreshedOptions.FindKey(AugmentId);
+}
+
+bool UT10AugmentSubsystem::CanRefreshOption(int32 OptionIndex) const
+{
+	return CurrentOptions.IsValidIndex(OptionIndex) && !RefreshedOptions.Contains(OptionIndex)
+		&& AugmentPool.ContainsByPredicate([this](const FT10AugmentData& Option) { return IsRefreshCandidate(Option.AugmentId); });
+}
+
+void UT10AugmentSubsystem::RefreshOption(int32 OptionIndex)
+{
+	if (!SelectWidget || !CanRefreshOption(OptionIndex))
+	{
+		return;
+	}
+
+	TArray<const FT10AugmentData*> Candidates;
+	for (const FT10AugmentData& Option : AugmentPool)
+	{
+		if (IsRefreshCandidate(Option.AugmentId))
+		{
+			Candidates.Add(&Option);
+		}
+	}
+
+	const FName PreviousId = CurrentOptions[OptionIndex].AugmentId;
+	RefreshedOptions.Add(OptionIndex, PreviousId);
+	CurrentOptions[OptionIndex] = *Candidates[FMath::RandHelper(Candidates.Num())];
+	UE_LOG(LogTemp, Log, TEXT("Refreshed augment slot %d: %s -> %s"), OptionIndex + 1,
+		*PreviousId.ToString(), *CurrentOptions[OptionIndex].AugmentId.ToString());
+	SelectWidget->SetupOptions(CurrentOptions);
+}
+
 void UT10AugmentSubsystem::SelectAugment(int32 OptionIndex)
 {
 	if (!CurrentOptions.IsValidIndex(OptionIndex))
@@ -494,6 +531,7 @@ void UT10AugmentSubsystem::BuildTempAugmentPool()
 // 보유 그룹이 있으면 일정 확률로 1칸은 보유 그룹 증강으로 채움
 void UT10AugmentSubsystem::RollOptions()
 {
+	RefreshedOptions.Reset();
 	TArray<FT10AugmentData> Candidates;
 	for (const FT10AugmentData& Augment : AugmentPool)
 	{
