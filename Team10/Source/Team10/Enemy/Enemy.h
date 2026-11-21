@@ -9,6 +9,8 @@
 
 
 class AEnemyPath;
+class AT10GameModeBase;
+class AEnemySpawner;
 class UCapsuleComponent;
 class UPaperFlipbookComponent;
 
@@ -23,7 +25,8 @@ public:
     UFUNCTION(BlueprintPure, Category = "Enemy|Type")
     bool IsBoss() const { return bIsBoss; }
 
-    void SetPath(AEnemyPath* InPath);
+    void SetPath(AEnemyPath* InPath, float StartDistance = 0.0f);
+    static int32 GetWaveEnemyCount(const UClass* EnemyClass);
 
     UFUNCTION(BlueprintCallable, Category = "Enemy|Debuff")
     void ApplySlow(float Ratio, float Duration);
@@ -89,6 +92,25 @@ protected:
 	FRotator SpriteRotationOffset = FRotator::ZeroRotator;
 
 private:
+    friend class AEnemySpawner;
+    enum class ECombatTrait : uint8 { None, WolfKing, OrcKing, Dragon, Griffin };
+
+    static ECombatTrait FindCombatTrait(const UClass* EnemyClass);
+    static int32 GetBossSummonCount(const UClass* EnemyClass);
+    static int32 GetSlimeFamilySize(int32 Tier);
+    int32 GetUnresolvedWaveCount() const;
+    float GetMissingHealthRatio() const;
+    float GetTraitSpeedMultiplier() const;
+    void SummonDragonKings(AT10GameModeBase& GameMode);
+    bool SpawnDescendant(UClass* ChildClass, float Distance, bool bSmall = false);
+    int32 SpawnSlimeChildren();
+    ECombatTrait CombatTrait = ECombatTrait::None;
+    int32 DragonThresholdsProcessed = 0;
+    bool bSmallSlime = false;
+    bool bSplitOffspring = false;
+    bool bWaveCountReserved = false;
+    TWeakObjectPtr<AEnemySpawner> WaveSpawner;
+
     struct FActiveSlow
     {
         float Ratio = 0.0f;
