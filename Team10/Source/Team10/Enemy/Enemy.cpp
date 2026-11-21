@@ -23,6 +23,7 @@ namespace
     constexpr double EnemySpriteScale = 1.5;
     constexpr float EnemyHealthScale = 0.8f;
     constexpr float EnemyMoveSpeedScale = 0.9f;
+    constexpr float StandardEnemySpeedBoost = 1.5f;
 }
 
 AEnemy::AEnemy()
@@ -55,7 +56,10 @@ void AEnemy::BeginPlay()
 {
     // BP에서 지정한 최대 체력을 기준으로 초기화
     MaxHp = FMath::Max(1.0f, MaxHp * EnemyHealthScale);
-    MoveSpeedMultiplier = EnemyMoveSpeedScale;
+    CombatTrait = FindCombatTrait(GetClass());
+    const bool bUsesOriginalSpeed = CombatTrait == ECombatTrait::Dragon
+        || CombatTrait == ECombatTrait::Griffin || GetSlimeTier(GetClass()) > 0;
+    MoveSpeedMultiplier = EnemyMoveSpeedScale * (bUsesOriginalSpeed ? 1.0f : StandardEnemySpeedBoost);
     BaseDamage = GetTierBaseDamage();
 
     // 시간대 (오후: 적 체력 +10% 등) 배율 적용
@@ -69,7 +73,6 @@ void AEnemy::BeginPlay()
     {
         MaxHp = FMath::Max(1.0f, MaxHp * 0.5f);
     }
-    CombatTrait = FindCombatTrait(GetClass());
     CurrentHp = MaxHp;
 
     Super::BeginPlay();
