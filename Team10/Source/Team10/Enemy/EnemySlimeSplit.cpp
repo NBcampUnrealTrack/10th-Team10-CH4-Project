@@ -8,22 +8,22 @@
 namespace
 {
     constexpr int32 ChildCounts[] = {0, 2, 2, 3};
+}
 
-    int32 GetSlimeTier(const UClass* EnemyClass)
+int32 AEnemy::GetSlimeTier(const UClass* EnemyClass)
+{
+    static const FName Names[] = {NAME_None, TEXT("Slime_C"), TEXT("Elite_Slime_C"), TEXT("King_Slime_C")};
+    for (const UClass* Class = EnemyClass; Class; Class = Class->GetSuperClass())
     {
-        static const FName Names[] = {NAME_None, TEXT("Slime_C"), TEXT("Elite_Slime_C"), TEXT("King_Slime_C")};
-        for (const UClass* Class = EnemyClass; Class; Class = Class->GetSuperClass())
+        for (int32 Tier = 1; Tier < UE_ARRAY_COUNT(Names); ++Tier)
         {
-            for (int32 Tier = 1; Tier < UE_ARRAY_COUNT(Names); ++Tier)
+            if (Class->GetFName() == Names[Tier])
             {
-                if (Class->GetFName() == Names[Tier])
-                {
-                    return Tier;
-                }
+                return Tier;
             }
         }
-        return 0;
     }
+    return 0;
 }
 
 int32 AEnemy::GetSlimeFamilySize(int32 Tier)
