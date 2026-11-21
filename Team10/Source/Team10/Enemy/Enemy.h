@@ -99,6 +99,7 @@ private:
     static int32 GetBossSummonCount(const UClass* EnemyClass);
     static int32 GetSlimeFamilySize(int32 Tier);
     int32 GetUnresolvedWaveCount() const;
+    int32 GetTierBaseDamage() const;
     float GetMissingHealthRatio() const;
     float GetTraitSpeedMultiplier() const;
     void SummonDragonKings(AT10GameModeBase& GameMode);
