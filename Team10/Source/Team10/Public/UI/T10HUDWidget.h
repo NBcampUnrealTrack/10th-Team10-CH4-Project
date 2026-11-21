@@ -1,15 +1,17 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Augment/T10AugmentTypes.h"
 #include "Blueprint/UserWidget.h"
+#include "DataTable/T10TimeOfDayData.h"
 #include "GameMode/T10GamePhase.h"
 #include "T10HUDWidget.generated.h"
 
 class ATowerBase;
 class ATargetPoint;
 class AT10GameModeBase;
-class UT10AugmentPanelWidget;
 class UButton;
+class UCanvasPanel;
 class UImage;
 class UNativeWidgetHost;
 class UPrimitiveComponent;
@@ -17,6 +19,9 @@ class UEditableText;
 class UProgressBar;
 class UTexture2D;
 class UTextBlock;
+class UVerticalBox;
+class UWidget;
+class UWidgetSwitcher;
 class UUserWidget;
 
 UCLASS()
@@ -53,6 +58,8 @@ public:
 	UFUNCTION()
 	void OnBaseHPChanged(int32 CurrentHP, int32 MaxHP);
 	UFUNCTION()
+	void OnWaveChanged(int32 CurrentWave, int32 MaxWave);
+	UFUNCTION()
 	void OnManaChanged(int32 CurrentMana);
 	UFUNCTION()
 	void OnRemainingEnemyChanged(int32 RemainingEnemyCount);
@@ -82,8 +89,27 @@ private:
 	UFUNCTION()
 	void HandleSummonClicked();
 
+	UFUNCTION()
+	void ToggleHUDSettings();
+
+	UFUNCTION()
+	void ToggleOwnedAugments();
+
+	UFUNCTION()
+	void OnHUDWeatherChanged(ET10TimeOfDay TimeOfDay);
+
+	UFUNCTION()
+	void OnHUDAugmentAcquired(const FT10AugmentData& Augment, int32 GroupCount);
+
+	UFUNCTION()
+	void ShowOwnedAugment(int32 Index);
+
+	void BuildCombatLayout();
+	void BuildStatusRail(UCanvasPanel& Canvas);
+	void RefreshOwnedAugments();
+	void SetPendingTowerIndicator(bool bOccupied);
+	UTexture2D* FindTowerPortrait(const ATowerBase& Tower) const;
 	bool ShowPendingTower(ATowerBase& Tower);
-	void EnsureAugmentPanel();
 	void ShowTowerInfo(ATowerBase& Tower);
 	void HideTowerInfo();
 	bool IsPointerOverTowerInfo(const FVector2D& ScreenPosition) const;
@@ -105,13 +131,45 @@ private:
 	TObjectPtr<UImage> TowerIcon;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> HealthLabel;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> RoundLabel;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> EnemyCountLabel;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> ManaLabel;
+	UPROPERTY(Transient)
+	TObjectPtr<UWidgetSwitcher> PauseIcon;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> PendingCountLabel;
+	UPROPERTY(Transient)
+	TObjectPtr<UButton> SettingsButton;
+	UPROPERTY(Transient)
+	TObjectPtr<UWidget> SettingsPanel;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UNativeWidgetHost> TowerInfoHost;
 
 	UPROPERTY()
-	TSubclassOf<UT10AugmentPanelWidget> AugmentPanelClass;
+	TMap<ET10TimeOfDay, TObjectPtr<UTexture2D>> WeatherTextures;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UT10AugmentPanelWidget> AugmentPanel;
+	TObjectPtr<UWidget> StatusRail;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> AugmentCardTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> WeatherIcon;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UWidget> AugmentPopup;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> OwnedAugmentList;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> OwnedAugmentDetail;
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> TowerSellTexture;

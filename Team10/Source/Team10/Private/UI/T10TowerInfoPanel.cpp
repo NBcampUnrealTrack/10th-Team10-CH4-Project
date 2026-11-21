@@ -1,7 +1,7 @@
 ﻿#include "UI/T10HUDWidget.h"
 
 #include "Blueprint/WidgetTree.h"
-#include "Augment/T10AugmentPanelWidget.h"
+#include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/NativeWidgetHost.h"
@@ -117,8 +117,18 @@ UT10HUDWidget::UT10HUDWidget(const FObjectInitializer& ObjectInitializer)
 		TEXT("/Game/Team10/UI/TowerPanel/T_TowerResummon.T_TowerResummon"));
 	TowerSellTexture = Sell.Object;
 	TowerResummonTexture = Resummon.Object;
-	static ConstructorHelpers::FClassFinder<UT10AugmentPanelWidget> Augments(TEXT("/Game/Team10/UI/WBP_AugmentPanel"));
-	AugmentPanelClass = Augments.Class;
+	static ConstructorHelpers::FObjectFinder<UTexture2D> AugmentCard(
+		TEXT("/Game/Team10/UI/HUD/T_AugmentCardBack.T_AugmentCardBack"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Sunrise(
+		TEXT("/Game/Team10/UI/HUD/T_WeatherSunrise.T_WeatherSunrise"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Sun(
+		TEXT("/Game/Team10/UI/HUD/T_WeatherSun.T_WeatherSun"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Moon(
+		TEXT("/Game/Team10/UI/HUD/T_WeatherMoon.T_WeatherMoon"));
+	AugmentCardTexture = AugmentCard.Object;
+	WeatherTextures.Add(ET10TimeOfDay::Morning, Sunrise.Object);
+	WeatherTextures.Add(ET10TimeOfDay::Afternoon, Sun.Object);
+	WeatherTextures.Add(ET10TimeOfDay::Dawn, Moon.Object);
 
 	static constexpr const TCHAR* TowerNames[] = {
 		TEXT("NormalAcherTower"), TEXT("NormalCastle"), TEXT("NormalMagicianTower"),
@@ -138,6 +148,13 @@ UT10HUDWidget::UT10HUDWidget(const FObjectInitializer& ObjectInitializer)
 	}
 }
 
+UTexture2D* UT10HUDWidget::FindTowerPortrait(const ATowerBase& Tower) const
+{
+	const UStaticMeshComponent* MeshComponent = Cast<UStaticMeshComponent>(Tower.GetTowerVisual());
+	const UStaticMesh* Mesh = MeshComponent ? MeshComponent->GetStaticMesh() : nullptr;
+	return Mesh ? TowerPortraits.FindRef(Mesh->GetFName()).Get() : nullptr;
+}
+
 void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 {
 	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
@@ -151,7 +168,7 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 		UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(TowerInfoHost);
 		PanelSlot->SetAnchors(FAnchors(1, 1));
 		PanelSlot->SetAlignment(FVector2D(1, 1));
-		PanelSlot->SetPosition(FVector2D(-22, -22));
+		PanelSlot->SetPosition(FVector2D(-23, -222));
 		PanelSlot->SetSize(PanelSize * PanelScale);
 		PanelSlot->SetZOrder(100);
 	}
@@ -205,9 +222,7 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 		}));
 
 	const auto* White = FCoreStyle::Get().GetBrush("WhiteBrush");
-	const UStaticMeshComponent* MeshComponent = Cast<UStaticMeshComponent>(Tower.GetTowerVisual());
-	const UStaticMesh* Mesh = MeshComponent ? MeshComponent->GetStaticMesh() : nullptr;
-	UTexture2D* Portrait = Mesh ? TowerPortraits.FindRef(Mesh->GetFName()).Get() : nullptr;
+	UTexture2D* Portrait = FindTowerPortrait(Tower);
 	UPaperSpriteComponent* Sprite = Tower.GetTowerSprite();
 	const TSharedRef<SWidget> PanelContent = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().FillHeight(1)
@@ -310,7 +325,14 @@ bool UT10HUDWidget::IsPointerOverTowerInfo(const FVector2D& ScreenPosition) cons
 
 bool UT10HUDWidget::IsPointerOverHUDControl(const FVector2D& ScreenPosition) const
 {
-	if (AugmentPanel && AugmentPanel->IsVisible() && AugmentPanel->GetCachedGeometry().IsUnderLocation(ScreenPosition))
+	if ((SettingsButton && SettingsButton->IsVisible() && SettingsButton->GetCachedGeometry().IsUnderLocation(ScreenPosition)) ||
+		(SettingsPanel && SettingsPanel->IsVisible() && SettingsPanel->GetCachedGeometry().IsUnderLocation(ScreenPosition)))
+	{
+		return true;
+	}
+
+	if ((StatusRail && StatusRail->IsVisible() && StatusRail->GetCachedGeometry().IsUnderLocation(ScreenPosition)) ||
+		(AugmentPopup && AugmentPopup->IsVisible() && AugmentPopup->GetCachedGeometry().IsUnderLocation(ScreenPosition)))
 	{
 		return true;
 	}
