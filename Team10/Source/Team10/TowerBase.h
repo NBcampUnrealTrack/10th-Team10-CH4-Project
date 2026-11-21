@@ -48,6 +48,7 @@ public:
     bool IsPlaced() const { return bIsPlaced; }
 
     FText GetTowerDisplayName() const;
+    void PrecacheVisuals(AActor& Host) const;
     UPaperSpriteComponent* GetTowerSprite() const { return Sprite.Get(); }
     bool CanSell() const;
     bool TrySell();

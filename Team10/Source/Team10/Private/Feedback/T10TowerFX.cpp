@@ -15,6 +15,14 @@ namespace
 	const FName ColorParameter(TEXT("Color"));
 	const FName OpacityParameter(TEXT("Opacity"));
 
+	UMaterialInterface* LoadGlowMaterial()
+	{
+		UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr,
+			TEXT("/Engine/EngineDebugMaterials/M_SimpleUnlitTranslucent.M_SimpleUnlitTranslucent"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		return Material ? Material : LoadObject<UMaterialInterface>(nullptr,
+			TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+
 	float FXEaseOut(float Alpha)
 	{
 		return 1.0f - FMath::Square(1.0f - Alpha);
@@ -107,13 +115,7 @@ void AT10TowerFX::Setup(ET10TowerFeedbackEvent InEvent, int32 InStar, const FLin
 	}
 
 	// 반투명 무광 재질이 있으면 사용, 없으면 기본 도형 재질
-	UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr,
-		TEXT("/Engine/EngineDebugMaterials/M_SimpleUnlitTranslucent.M_SimpleUnlitTranslucent"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	if (!Material)
-	{
-		Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"),
-			nullptr, LOAD_NoWarn | LOAD_Quiet);
-	}
+	UMaterialInterface* Material = LoadGlowMaterial();
 
 	ApplyMaterial(Wave, Material);
 	Wave->SetVisibility(true);
@@ -144,6 +146,28 @@ void AT10TowerFX::ApplyMaterial(UStaticMeshComponent* Shape, UMaterialInterface*
 	{
 		Shape->SetMaterial(0, UMaterialInstanceDynamic::Create(Material, this));
 	}
+}
+
+UMaterialInterface* AT10TowerFX::PrecacheGlow(AActor& Host)
+{
+	UMaterialInterface* Material = LoadGlowMaterial();
+	const AT10TowerFX* Defaults = GetDefault<AT10TowerFX>();
+	// Wave and pillar use the same cylinder and material. Sparks use a sphere.
+	for (UStaticMeshComponent* Template : {Defaults->Wave.Get(), Defaults->Sparks[0].Get()})
+	{
+		UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(
+			&Host, NAME_None, RF_Transient, Template);
+		Component->SetupAttachment(nullptr);
+		Component->SetVisibility(true);
+		if (Material)
+		{
+			Component->SetMaterial(0, Material);
+		}
+		Host.AddInstanceComponent(Component);
+		Component->RegisterComponent();
+		Component->PrecachePSOs();
+	}
+	return Material;
 }
 
 void AT10TowerFX::SetShapeColor(UStaticMeshComponent* Shape, float Opacity)

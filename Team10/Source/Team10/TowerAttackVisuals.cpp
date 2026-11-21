@@ -4,8 +4,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Enemy/Enemy.h"
 #include "Engine/World.h"
+#include "LocalVertexFactory.h"
+#include "Materials/MaterialInterface.h"
 #include "PaperSprite.h"
 #include "PaperSpriteComponent.h"
+#include "PipelineStateCache.h"
+#include "PSOPrecache.h"
 #include "TowerProjectile.h"
 
 namespace
@@ -13,6 +17,37 @@ namespace
     constexpr int32 LegendaryVisualTier = 4;
     constexpr int32 LegendaryProjectileCount = 4;
     constexpr double LegendaryOrbitPeriod = 12.0;
+}
+
+void ATowerBase::PrecacheVisuals(AActor& Host) const
+{
+    const auto PrecacheMesh = [&Host](UStaticMesh* Mesh, UStaticMeshComponent* Template)
+    {
+        if (Mesh && Template)
+        {
+            UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(
+                &Host, NAME_None, RF_Transient, Template);
+            Component->SetupAttachment(nullptr);
+            Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Component->SetGenerateOverlapEvents(false);
+            Component->SetStaticMesh(Mesh);
+            Host.AddInstanceComponent(Component);
+            Component->RegisterComponent();
+            Component->PrecachePSOs();
+        }
+    };
+    PrecacheMesh(TowerMesh, TowerMeshComponent);
+    PrecacheMesh(AttackLauncherMesh, AttackLauncher);
+
+    if (AttackProjectileSprite && PipelineStateCache::IsPSOPrecachingEnabled())
+    {
+        if (UMaterialInterface* Material = AttackProjectileSprite->GetDefaultMaterial())
+        {
+            FPSOPrecacheParams Params;
+            Params.SetMobility(EComponentMobility::Movable);
+            Material->PrecachePSOs(&FLocalVertexFactory::StaticType, Params);
+        }
+    }
 }
 
 void ATowerBase::InitializeAttackVisuals()

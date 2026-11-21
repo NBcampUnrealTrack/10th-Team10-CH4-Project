@@ -61,6 +61,7 @@ class TEAM10_API UT10TowerFeedbackSubsystem : public UTickableWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	void PrecacheLegendaryEffects(AActor& Host);
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Deinitialize() override;
 	virtual void Tick(float DeltaTime) override;
@@ -123,6 +124,9 @@ private:
 	int32 FindTowerStar(const ATowerBase* Tower) const;
 	int32 FindReplacedStar(const FVector& Location);
 	UObject* LoadOptionalAsset(const FString& ObjectPath);
+
+	UPROPERTY(Transient)
+	TSet<TObjectPtr<UObject>> PreloadedLegendaryAssets;
 	UT10TowerLogWidget* GetLogWidget();
 
 	// 이번 프레임에 생긴 타워 (등급과 배치 여부는 스폰 함수가 끝난 뒤에 확인)
