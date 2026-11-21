@@ -177,6 +177,9 @@ private:
 	UPROPERTY()
 	TObjectPtr<UTexture2D> TowerResummonTexture;
 
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TowerPanelTexture;
+
 	UPROPERTY(Transient)
 	TMap<FName, TObjectPtr<UTexture2D>> TowerPortraits;
 

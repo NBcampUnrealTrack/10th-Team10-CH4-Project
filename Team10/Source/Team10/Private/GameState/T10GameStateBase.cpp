@@ -38,12 +38,12 @@ bool AT10GameStateBase::TrySpendMana(int32 Amount)
 // UI 연결 필요
 void AT10GameStateBase::AddMana(int32 Amount)
 {
-	if (Amount <= 0)
+	if (Amount <= 0 || Mana >= MaxMana)
 	{
 		return;
 	}
 
-	Mana += Amount;
+	Mana += FMath::Min(Amount, MaxMana - Mana);
 	OnManaChanged.Broadcast(Mana);
 }
 
@@ -95,7 +95,7 @@ void AT10GameStateBase::SetBaseHP(int32 NewHP)
 // 마나 초기화
 void AT10GameStateBase::InitMana(int32 InMana)
 {
-	Mana = FMath::Max(0, InMana);
+	Mana = FMath::Clamp(InMana, 0, MaxMana);
 	OnManaChanged.Broadcast(Mana);
 }
 

@@ -97,7 +97,19 @@ void AT10GameModeBase::BeginPlay()
 	GS->InitBaseHP(InitialBaseHP);
 	GS->InitMana(InitialMana);
 	GS->SetRemainingEnemyCount(0);
-	GS->SetPhase(bAugmentAtStart ? ET10GamePhase::AugmentSelect : ET10GamePhase::Preparing);
+	const UT10GameInstance* Instance = GetGameInstance<UT10GameInstance>();
+	if (!Instance || !Instance->IsStageEntryPending())
+	{
+		StartStagePhase();
+	}
+}
+
+void AT10GameModeBase::StartStagePhase()
+{
+	if (AT10GameStateBase* GS = GetGameState<AT10GameStateBase>(); GS && GS->GetPhase() == ET10GamePhase::None)
+	{
+		GS->SetPhase(bAugmentAtStart ? ET10GamePhase::AugmentSelect : ET10GamePhase::Preparing);
+	}
 }
 
 void AT10GameModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)

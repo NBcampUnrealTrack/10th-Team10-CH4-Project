@@ -400,11 +400,20 @@ bool FTowerResummonTest::RunTest(const FString& Parameters)
     TestNull(TEXT("The highest grade rejects a reroll"), Summoner->TryResummonTower(*Tower));
     TestEqual(TEXT("The highest grade is not charged"), GameState->GetMana(), ATowerSummoner::ResummonManaCost);
 
-    TestTrue(TEXT("A placed tower can be sold"), Tower->TrySell());
+    const int32 SellLimit = AT10GameStateBase::MaxMana - ATowerSummoner::SellManaRefund;
+    GameState->AddMana(SellLimit + 1 - GameState->GetMana());
+    TestFalse(TEXT("A sale cannot overflow mana"), Tower->TrySell());
+    TestEqual(TEXT("A rejected sale leaves mana intact"), GameState->GetMana(), SellLimit + 1);
+    if (!TestTrue(TEXT("A rejected sale leaves the tower intact"), IsValid(Tower)))
+    {
+        return false;
+    }
+    GameState->TrySpendMana(1);
+    TestTrue(TEXT("A sale can fill mana exactly"), Tower->TrySell());
     TestFalse(TEXT("Selling removes the tower"), IsValid(Tower));
     TestFalse(TEXT("A sold tower cannot be sold again"), Tower->TrySell());
     TestEqual(TEXT("Selling refunds mana once"), GameState->GetMana(),
-        ATowerSummoner::ResummonManaCost + ATowerSummoner::SellManaRefund);
+        AT10GameStateBase::MaxMana);
     return true;
 }
 

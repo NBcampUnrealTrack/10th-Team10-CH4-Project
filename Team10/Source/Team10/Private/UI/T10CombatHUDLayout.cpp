@@ -329,7 +329,7 @@ void UT10HUDWidget::BuildCombatLayout()
 	Build_Button->SetContent(SummonCaption);
 	UHorizontalBoxSlot* SummonCell = BottomRow->AddChildToHorizontalBox(Sized(Tree, Build_Button, 316, 130));
 	SummonCell->SetVerticalAlignment(VAlign_Bottom);
-	SummonCell->SetPadding(FMargin(0, 0, 10, 4));
+	SummonCell->SetPadding(FMargin(0, 0, 12, 4));
 
 	UVerticalBox* Queue = Tree.ConstructWidget<UVerticalBox>();
 	PendingCountLabel = MakeLabel(Tree, FText::GetEmpty(), 20, TextColor, TEXT("HUD_PendingCount"));

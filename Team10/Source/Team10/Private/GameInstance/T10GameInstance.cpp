@@ -3,8 +3,13 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "GameMode/T10GameModeBase.h"
 #include "Kismet/GameplayStatics.h"
 #include "MoviePlayer.h"
+#include "PipelineStateCache.h"
+#include "ShaderCompiler.h"
+#include "ShaderPipelineCache.h"
 #include "Styling/CoreStyle.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Widgets/Images/SImage.h"
@@ -16,6 +21,20 @@ namespace
 	constexpr float FadeDuration = 0.4f;
 	constexpr float LoadingPreviewDuration = 0.25f;
 	constexpr int32 TransitionZOrder = 10000;
+	constexpr int32 RequiredShaderIdleFrames = 2;
+
+	bool HasPendingShaderWork()
+	{
+		return (GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) ||
+			FShaderPipelineCache::NumPrecompilesRemaining() > 0 ||
+			PipelineStateCache::GetNumActivePipelinePrecompileTasks() > 0 ||
+			PipelineStateCache::NumActivePrecacheRequests() > 0;
+	}
+}
+
+bool UT10GameInstance::IsStageEntryPending() const
+{
+	return ScreenTransition == EScreenTransition::Travel || LoadedStageWorld.IsValid();
 }
 
 UT10GameInstance::UT10GameInstance()
@@ -177,13 +196,34 @@ bool UT10GameInstance::TickTransition(float DeltaSeconds)
 			UGameplayStatics::OpenLevel(this, PendingLevel);
 		}
 		break;
-	case EScreenTransition::FadeFromBlack:
-		TransitionOverlay->SetRenderOpacity(1.0f - Progress);
-		if (Progress >= 1.0f)
+	case EScreenTransition::WarmUpShaders:
+		// Keep ticking the engine so shader results and newly queued pipelines can be processed.
+		ShaderIdleFrames = HasPendingShaderWork() ? 0 : ShaderIdleFrames + 1;
+		if (ShaderIdleFrames >= RequiredShaderIdleFrames)
 		{
+			UE_LOG(LogTemp, Log, TEXT("Stage shader warmup complete: %s"), *GetNameSafe(LoadedStageWorld.Get()));
+			SetTransitionPhase(EScreenTransition::FadeFromBlack);
+		}
+		break;
+	case EScreenTransition::FadeFromBlack:
+		if (TransitionOverlay)
+		{
+			TransitionOverlay->SetRenderOpacity(1.0f - Progress);
+		}
+		if (!TransitionOverlay || Progress >= 1.0f)
+		{
+			UWorld* StageWorld = LoadedStageWorld.Get();
+			LoadedStageWorld.Reset();
 			RemoveTransitionOverlay();
 			ScreenTransition = EScreenTransition::Idle;
 			TransitionTicker.Reset();
+			if (StageWorld && StageWorld == GetWorld())
+			{
+				if (AT10GameModeBase* Mode = StageWorld->GetAuthGameMode<AT10GameModeBase>())
+				{
+					Mode->StartStagePhase();
+				}
+			}
 			return false;
 		}
 		break;
@@ -200,21 +240,16 @@ void UT10GameInstance::HandleMapLoaded(UWorld* LoadedWorld)
 		return;
 	}
 	PendingLevel = NAME_None;
+	LoadedStageWorld = LoadedWorld;
 	RemoveTransitionOverlay();
-	if (AddTransitionOverlay(1.0f))
+	AddTransitionOverlay(1.0f);
+	if (TransitionArtwork)
 	{
-		if (TransitionArtwork)
-		{
-			TransitionArtwork->SetVisibility(EVisibility::Visible);
-		}
-		SetTransitionPhase(EScreenTransition::FadeFromBlack);
+		TransitionArtwork->SetVisibility(EVisibility::Visible);
 	}
-	else
-	{
-		FTSTicker::RemoveTicker(TransitionTicker);
-		TransitionTicker.Reset();
-		ScreenTransition = EScreenTransition::Idle;
-	}
+	ShaderIdleFrames = 0;
+	UE_LOG(LogTemp, Log, TEXT("Waiting for stage shader warmup: %s"), *GetNameSafe(LoadedWorld));
+	SetTransitionPhase(EScreenTransition::WarmUpShaders);
 }
 
 void UT10GameInstance::HandleTravelFailure(UWorld* World, ETravelFailure::Type Failure, const FString& Error)
@@ -247,6 +282,7 @@ void UT10GameInstance::StartStage(FName StageId, FName LevelName)
 	}
 	else
 	{
+		SetTransitionPhase(EScreenTransition::Travel);
 		UGameplayStatics::OpenLevel(this, LevelName);
 	}
 }
