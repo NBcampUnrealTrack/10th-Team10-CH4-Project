@@ -1,8 +1,15 @@
 ﻿#include "GameMode/T10GameModeBase.h"
 #include "Components/LightComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
+#include "Engine/TargetPoint.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Particles/ParticleSystem.h"
+#include "Particles/ParticleSystemComponent.h"
+#include "UObject/ConstructorHelpers.h"
+#include "../../TowerBase.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
@@ -13,6 +20,8 @@
 
 namespace
 {
+	constexpr float NightGlowUpdateInterval = 0.04f;
+
 	struct FStageLighting
 	{
 		FText DisplayName;
@@ -30,9 +39,9 @@ namespace
 		case ET10TimeOfDay::Morning:
 			return {NSLOCTEXT("T10TimeOfDay", "Morning", "아침"), -67.0, 0.0,
 				FLinearColor(0.94f, 0.98f, 1.0f), 0.64f, 0.82f};
-		case ET10TimeOfDay::Dawn: // Existing data-table row used for the evening preset.
-			return {NSLOCTEXT("T10TimeOfDay", "Evening", "저녁"), -24.0, 125.0,
-				FLinearColor(1.0f, 0.78f, 0.59f), 0.71f, 1.27f};
+		case ET10TimeOfDay::Dawn: // Existing data-table row used for the night preset.
+			return {NSLOCTEXT("T10TimeOfDay", "Night", "밤"), -32.0, 125.0,
+				FLinearColor(0.48f, 0.62f, 1.0f), 0.32f, 1.65f};
 		default:
 			return {NSLOCTEXT("T10TimeOfDay", "Noon", "점심"), -27.0, -55.0,
 				FLinearColor(1.0f, 0.82f, 0.64f), 0.85f, 0.97f};
@@ -69,11 +78,132 @@ namespace
 	}
 }
 
+void AT10GameModeBase::AddNightPlacementLighting()
+{
+	// Target points are hidden in game, so the visible components need a separate owner.
+	AActor* VisualOwner = GetWorld()->SpawnActor<AActor>();
+	if (!VisualOwner)
+	{
+		return;
+	}
+	const FName FireflyEmissiveParameter(TEXT("Emissive"));
+	UMaterialInstanceDynamic* SoftFireflyMaterial = nullptr;
+	for (TActorIterator<ATargetPoint> It(GetWorld()); It; ++It)
+	{
+		ATargetPoint* PlacementPoint = *It;
+		FNightPlacementGlow& Glow = NightPlacementGlows.AddDefaulted_GetRef();
+		Glow.PlacementPoint = PlacementPoint;
+		UPointLightComponent* Light = NewObject<UPointLightComponent>(VisualOwner);
+		VisualOwner->AddInstanceComponent(Light);
+		Light->SetupAttachment(PlacementPoint->GetRootComponent());
+		Light->SetMobility(EComponentMobility::Movable);
+		Light->SetRelativeLocation(FVector(0.0, 0.0, 70.0));
+		Light->SetIntensityUnits(ELightUnits::Candelas);
+		Light->SetIntensity(0.0f);
+		Light->SetAttenuationRadius(150.0f);
+		Light->SetLightColor(FLinearColor(0.75f, 0.85f, 1.0f), false);
+		Light->SetCastShadows(false);
+		Light->RegisterComponent();
+		Glow.Light = Light;
+
+		if (NightFireflyEffect)
+		{
+			UParticleSystemComponent* Fireflies = NewObject<UParticleSystemComponent>(VisualOwner);
+			VisualOwner->AddInstanceComponent(Fireflies);
+			Fireflies->SetupAttachment(PlacementPoint->GetRootComponent());
+			Fireflies->SetRelativeLocation(FVector(0.0, 0.0, 24.0));
+			Fireflies->SetTemplate(NightFireflyEffect);
+			Fireflies->SetAutoActivate(false);
+			Fireflies->RegisterComponent();
+			if (!SoftFireflyMaterial)
+			{
+				UMaterialInterface* Material = Fireflies->GetMaterial(0);
+				float Emissive = 0.0f;
+				if (Material && Material->GetScalarParameterValue(FMaterialParameterInfo(FireflyEmissiveParameter), Emissive))
+				{
+					SoftFireflyMaterial = UMaterialInstanceDynamic::Create(Material, VisualOwner);
+					SoftFireflyMaterial->SetScalarParameterValue(FireflyEmissiveParameter, Emissive * 0.65f);
+				}
+			}
+			if (SoftFireflyMaterial)
+			{
+				Fireflies->SetMaterial(0, SoftFireflyMaterial);
+			}
+			Glow.Fireflies = Fireflies;
+		}
+	}
+
+	if (!NightPlacementGlows.IsEmpty())
+	{
+		GetWorldTimerManager().SetTimer(NightPlacementGlowTimerHandle, this,
+			&AT10GameModeBase::UpdateNightPlacementLighting, NightGlowUpdateInterval, true);
+	}
+}
+
+void AT10GameModeBase::UpdateNightPlacementLighting()
+{
+	TArray<FVector, TInlineAllocator<24>> OccupiedLocations;
+	for (TActorIterator<ATowerBase> It(GetWorld()); It; ++It)
+	{
+		if (It->IsPlaced() && !It->IsActorBeingDestroyed())
+		{
+			OccupiedLocations.Add(It->GetActorLocation());
+		}
+	}
+
+	for (FNightPlacementGlow& Glow : NightPlacementGlows)
+	{
+		const ATargetPoint* PlacementPoint = Glow.PlacementPoint.Get();
+		if (!PlacementPoint)
+		{
+			continue;
+		}
+
+		const FVector Location = PlacementPoint->GetActorLocation();
+		const bool bOccupied = OccupiedLocations.ContainsByPredicate([&Location](const FVector& Other)
+		{
+			return FVector::DistSquaredXY(Location, Other) < FMath::Square(60.0);
+		});
+		const float Target = bOccupied ? 0.0f : 1.0f;
+		const float PreviousAmount = Glow.Amount;
+		const float TransitionDuration = bOccupied ? 0.38f : 0.55f;
+		Glow.Amount = PreviousAmount < 0.0f ? Target : FMath::FInterpConstantTo(Glow.Amount, Target, NightGlowUpdateInterval, 1.0f / TransitionDuration);
+		if (PreviousAmount == Glow.Amount)
+		{
+			continue;
+		}
+		const float Opacity = FMath::SmoothStep(0.0f, 1.0f, Glow.Amount);
+		if (UPointLightComponent* Light = Glow.Light.Get())
+		{
+			Light->SetIntensity(1.6f * Opacity);
+		}
+		if (UParticleSystemComponent* Fireflies = Glow.Fireflies.Get())
+		{
+			constexpr float FireflyScale = 0.55f;
+			Fireflies->SetRelativeScale3D(FVector(FMath::Lerp(0.85f, FireflyScale, Opacity)));
+			if (PreviousAmount <= 0.0f && Glow.Amount > 0.0f)
+			{
+				Fireflies->SetVisibility(true);
+				Fireflies->ActivateSystem(true);
+			}
+			else if (Glow.Amount == 0.0f)
+			{
+				Fireflies->SetVisibility(false);
+				Fireflies->DeactivateSystem();
+			}
+		}
+	}
+}
+
 AT10GameModeBase::AT10GameModeBase()
 {
 	GameStateClass = AT10GameStateBase::StaticClass();
 	PlayerControllerClass = AT10PlayerController::StaticClass();
 	DefaultPawnClass = nullptr;
+
+	static ConstructorHelpers::FObjectFinder<UParticleSystem> FireflyEffect(
+		TEXT("/Game/Realistic_Starter_VFX_Pack_Vol2/Particles/Environment/P_Fireflies.P_Fireflies"));
+	NightFireflyEffect = FireflyEffect.Object;
 }
 
 void AT10GameModeBase::BeginPlay()
@@ -116,6 +246,7 @@ void AT10GameModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(AutoWaveStartTimerHandle);
 	GetWorldTimerManager().ClearTimer(ManaRegenTimerHandle);
+	GetWorldTimerManager().ClearTimer(NightPlacementGlowTimerHandle);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -405,6 +536,10 @@ void AT10GameModeBase::SetupTimeOfDay()
 		const FStageLighting Lighting = GetStageOneLighting(Selected);
 		Data.DisplayName = Lighting.DisplayName;
 		ApplyStageOneLighting(*GetWorld(), Lighting);
+		if (Selected == ET10TimeOfDay::Dawn)
+		{
+			AddNightPlacementLighting();
+		}
 	}
 
 	GS->SetTimeOfDay(Selected, Data);
