@@ -28,14 +28,14 @@ namespace
 		switch (TimeOfDay)
 		{
 		case ET10TimeOfDay::Morning:
-			return {NSLOCTEXT("T10TimeOfDay", "Morning", "아침"), -27.0, -55.0,
-				FLinearColor(1.0f, 0.82f, 0.64f), 0.78f, 0.88f};
+			return {NSLOCTEXT("T10TimeOfDay", "Morning", "아침"), -67.0, 0.0,
+				FLinearColor(0.94f, 0.98f, 1.0f), 0.64f, 0.82f};
 		case ET10TimeOfDay::Dawn: // Existing data-table row used for the evening preset.
 			return {NSLOCTEXT("T10TimeOfDay", "Evening", "저녁"), -24.0, 125.0,
-				FLinearColor(1.0f, 0.78f, 0.59f), 0.77f, 1.60f};
+				FLinearColor(1.0f, 0.78f, 0.59f), 0.71f, 1.27f};
 		default:
-			return {NSLOCTEXT("T10TimeOfDay", "Noon", "점심"), -67.0, 0.0,
-				FLinearColor(0.94f, 0.98f, 1.0f), 0.64f, 0.82f};
+			return {NSLOCTEXT("T10TimeOfDay", "Noon", "점심"), -27.0, -55.0,
+				FLinearColor(1.0f, 0.82f, 0.64f), 0.85f, 0.97f};
 		}
 	}
 
