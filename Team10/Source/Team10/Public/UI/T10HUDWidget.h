@@ -19,6 +19,7 @@ class UPrimitiveComponent;
 class UEditableText;
 class UProgressBar;
 class UTexture2D;
+class UTextBlock;
 class UUserWidget;
 
 UCLASS()
@@ -33,6 +34,10 @@ public:
 	TObjectPtr<UButton> Pause;
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> DoubleSpeed;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> GameSpeedLabel;
+
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> Retry;
 	UPROPERTY(meta = (BindWidget))

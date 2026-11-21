@@ -1,4 +1,6 @@
 ﻿#include "GameMode/T10GameModeBase.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "GameState/T10GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
 #include "Controller/T10PlayerController.h"
@@ -209,8 +211,19 @@ void AT10GameModeBase::RequestToggleGameSpeed()
 		return;
 	}
 
-	const bool bIsNormalSpeed = FMath::IsNearlyEqual(GS->GetGameSpeed(), 1.0f);
-	ApplyGameSpeed(bIsNormalSpeed ? FastGameSpeed : 1.0f);
+	const float CurrentSpeed = GS->GetGameSpeed();
+	if (FMath::IsNearlyEqual(CurrentSpeed, 1.0f))
+	{
+		ApplyGameSpeed(FastGameSpeed);
+	}
+	else if (FMath::IsNearlyEqual(CurrentSpeed, FastGameSpeed))
+	{
+		ApplyGameSpeed(4.0f);
+	}
+	else
+	{
+		ApplyGameSpeed(1.0f);
+	}
 }
 
 // 게임 정지 기능

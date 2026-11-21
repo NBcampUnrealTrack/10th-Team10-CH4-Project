@@ -35,7 +35,7 @@ namespace
             {TEXT("FireTower_C"), {LOCTEXT("LegendaryFire", "이그니스의 화염탑"), LegendaryColor}},
             {TEXT("IceTower_C"), {LOCTEXT("LegendaryIce", "글라시아의 빙결탑"), LegendaryColor}},
             {TEXT("ElecTower_C"), {LOCTEXT("LegendaryLightning", "볼테르의 뇌전탑"), LegendaryColor}},
-            {TEXT("WindTower_C"), {LOCTEXT("LegendaryNature", "테라의 생명의 탑"), LegendaryColor}},
+            {TEXT("WindTower_C"), {LOCTEXT("LegendaryWind", "제피로스의 질풍탑"), LegendaryColor}},
         };
 
         for (const UClass* Class = TowerClass; Class; Class = Class->GetSuperClass())

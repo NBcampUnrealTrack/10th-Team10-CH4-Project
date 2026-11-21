@@ -18,6 +18,9 @@
 #include "Components/ProgressBar.h"
 #include "Components/Image.h"
 #include "Components/NativeWidgetHost.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/TextBlock.h"
 #include "Components/ScaleBox.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/TargetPoint.h"
@@ -65,6 +68,36 @@ void UT10HUDWidget::NativeConstruct()
 	}
 
 	EnsureAugmentPanel();
+
+	if (DoubleSpeed)
+	{
+		// The Blueprint's original handler changes time dilation directly.
+		DoubleSpeed->OnClicked.RemoveAll(this);
+		DoubleSpeed->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::OnClickedDoubleSpeedButton);
+
+		if (!GameSpeedLabel)
+		{
+			UOverlay* ButtonContent = WidgetTree->ConstructWidget<UOverlay>();
+			if (UWidget* ExistingContent = DoubleSpeed->GetContent())
+			{
+				ExistingContent->RemoveFromParent();
+				UOverlaySlot* ArtSlot = ButtonContent->AddChildToOverlay(ExistingContent);
+				ArtSlot->SetHorizontalAlignment(HAlign_Fill);
+				ArtSlot->SetVerticalAlignment(VAlign_Fill);
+			}
+
+			GameSpeedLabel = WidgetTree->ConstructWidget<UTextBlock>();
+			GameSpeedLabel->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 12));
+			GameSpeedLabel->SetShadowOffset(FVector2D(1.0, 1.0));
+			GameSpeedLabel->SetShadowColorAndOpacity(FLinearColor::Black);
+			GameSpeedLabel->SetVisibility(ESlateVisibility::HitTestInvisible);
+			UOverlaySlot* LabelSlot = ButtonContent->AddChildToOverlay(GameSpeedLabel);
+			LabelSlot->SetHorizontalAlignment(HAlign_Right);
+			LabelSlot->SetVerticalAlignment(VAlign_Bottom);
+			DoubleSpeed->SetContent(ButtonContent);
+		}
+		OnGameSpeedChanged(T10GameStateBase->GetGameSpeed());
+	}
 
 	if (!TowerIcon)
 	{
@@ -212,6 +245,11 @@ void UT10HUDWidget::OnRemainingEnemyChanged(int32 RemainingEnemyCount)
 
 void UT10HUDWidget::OnGameSpeedChanged(float NewSpeed)
 {
+	if (GameSpeedLabel)
+	{
+		GameSpeedLabel->SetText(FText::Format(
+			NSLOCTEXT("T10HUD", "GameSpeedMultiplier", "{0}×"), FText::AsNumber(NewSpeed)));
+	}
 }
 
 void UT10HUDWidget::OnPausedChanged(bool bNetPaused)
