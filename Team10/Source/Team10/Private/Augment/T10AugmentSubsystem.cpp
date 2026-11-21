@@ -135,6 +135,12 @@ namespace
 				AugmentSubsystem->PrintStatus();
 			}
 		}));
+
+	// 테스트용: 소환 등급 고정 (0이면 원래 확률)
+	TAutoConsoleVariable<int32> CVarForceSummonStar(
+		TEXT("T10.Summon.ForceStar"),
+		0,
+		TEXT("Force every summon to this star (1-4). 0 uses normal rates."));
 }
 
 void UT10AugmentSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -341,6 +347,12 @@ FT10SummonRates UT10AugmentSubsystem::GetSummonRates() const
 
 int32 UT10AugmentSubsystem::RollSummonStar() const
 {
+	const int32 ForcedStar = CVarForceSummonStar.GetValueOnGameThread();
+	if (ForcedStar >= 1 && ForcedStar <= 4)
+	{
+		return ForcedStar;
+	}
+
 	const FT10SummonRates Rates = GetSummonRates();
 	const float Total = Rates.Star1 + Rates.Star2 + Rates.Star3 + Rates.Star4;
 	float Roll = FMath::FRandRange(0.0f, Total);
