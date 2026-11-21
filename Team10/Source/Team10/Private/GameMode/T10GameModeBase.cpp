@@ -1,10 +1,73 @@
 ﻿#include "GameMode/T10GameModeBase.h"
+#include "Components/LightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/SkyLight.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "TimerManager.h"
 #include "GameState/T10GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
 #include "Controller/T10PlayerController.h"
 #include "GameInstance/T10GameInstance.h"
+
+namespace
+{
+	struct FStageLighting
+	{
+		FText DisplayName;
+		double SunPitch;
+		double SunYawOffset;
+		FLinearColor SunColor;
+		float SunIntensityScale;
+		float SkyIntensityScale;
+	};
+
+	FStageLighting GetStageOneLighting(ET10TimeOfDay TimeOfDay)
+	{
+		switch (TimeOfDay)
+		{
+		case ET10TimeOfDay::Morning:
+			return {NSLOCTEXT("T10TimeOfDay", "Morning", "아침"), -27.0, -55.0,
+				FLinearColor(1.0f, 0.82f, 0.64f), 0.78f, 0.88f};
+		case ET10TimeOfDay::Dawn: // Existing data-table row used for the evening preset.
+			return {NSLOCTEXT("T10TimeOfDay", "Evening", "저녁"), -12.0, 125.0,
+				FLinearColor(1.0f, 0.56f, 0.30f), 0.58f, 0.72f};
+		default:
+			return {NSLOCTEXT("T10TimeOfDay", "Noon", "점심"), -67.0, 0.0,
+				FLinearColor::White, 1.0f, 1.0f};
+		}
+	}
+
+	void ApplyStageOneLighting(UWorld& World, const FStageLighting& Lighting)
+	{
+		for (TActorIterator<ADirectionalLight> It(&World); It; ++It)
+		{
+			ULightComponent* Sun = It->GetLightComponent();
+			if (!Sun || !Sun->IsUsedAsAtmosphereSunLight() || Sun->GetAtmosphereSunLightIndex() != 0)
+			{
+				continue;
+			}
+
+			Sun->SetMobility(EComponentMobility::Movable);
+			const double Yaw = It->GetActorRotation().Yaw + Lighting.SunYawOffset;
+			It->SetActorRotation(FRotator(Lighting.SunPitch, Yaw, 0.0));
+			Sun->SetLightColor(Lighting.SunColor, false);
+			Sun->SetIntensity(Sun->Intensity * Lighting.SunIntensityScale);
+			break;
+		}
+
+		for (TActorIterator<ASkyLight> It(&World); It; ++It)
+		{
+			if (USkyLightComponent* Sky = It->GetLightComponent())
+			{
+				Sky->SetMobility(EComponentMobility::Movable);
+				Sky->SetIntensity(Sky->Intensity * Lighting.SkyIntensityScale);
+				Sky->RecaptureSky();
+			}
+		}
+	}
+}
 
 AT10GameModeBase::AT10GameModeBase()
 {
@@ -309,6 +372,13 @@ void AT10GameModeBase::SetupTimeOfDay()
 	else
 	{
 		UE_LOG(LogTemp, Warning, TEXT("TimeOfDayTable Undesignate"));
+	}
+
+	if (UGameplayStatics::GetCurrentLevelName(this) == TEXT("L_Stage1"))
+	{
+		const FStageLighting Lighting = GetStageOneLighting(Selected);
+		Data.DisplayName = Lighting.DisplayName;
+		ApplyStageOneLighting(*GetWorld(), Lighting);
 	}
 
 	GS->SetTimeOfDay(Selected, Data);
