@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
@@ -10,7 +10,6 @@ class UButton;
 class UTextBlock;
 
 // 증강 선택 화면
-// WBP로 디자인하지 않으면 임시 레이아웃을 코드로 만든다
 UCLASS()
 class TEAM10_API UT10AugmentSelectWidget : public UUserWidget
 {
@@ -47,7 +46,7 @@ protected:
 	void OnOptionsUpdated(const TArray<FT10AugmentData>& InOptions);
 
 private:
-	void BuildTempLayout();
+	void BuildSelectionLayout();
 	void FadeTo(float TargetOpacity, float Duration, FSimpleDelegate OnFinished);
 	UTextBlock* CreateText(const FText& InText, int32 FontSize, const FLinearColor& Color);
 

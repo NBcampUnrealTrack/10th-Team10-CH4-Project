@@ -3,6 +3,9 @@
 #include "UI/T10UIFont.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Button.h"
+#include "Components/Border.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
 #include "GameInstance/T10GameInstance.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
@@ -10,6 +13,7 @@
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/ScaleBox.h"
+#include "Components/ScaleBoxSlot.h"
 #include "Components/SizeBox.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -19,6 +23,56 @@
 
 #define LOCTEXT_NAMESPACE "T10Stage"
 
+namespace
+{
+	constexpr double PreviewWidth = 500.0;
+	const FLinearColor Gold(FColor::FromHex(TEXT("DDB46A")));
+	const FLinearColor Navy(FColor::FromHex(TEXT("152231")));
+	const FLinearColor Amber(FColor::FromHex(TEXT("715022")));
+
+	struct FStageEntry
+	{
+		FName ButtonName;
+		FName StageId;
+		FName LevelName;
+		FName SelectHandler;
+	};
+
+	const FStageEntry Stages[] = {
+		{TEXT("Stage"), TEXT("Stage1"), TEXT("/Game/Team10/Maps/L_Stage1"), TEXT("OnStageOneClicked")},
+		{TEXT("Stage2"), TEXT("Stage2"), NAME_None, TEXT("OnStageTwoClicked")},
+		{TEXT("Stage3"), TEXT("Stage3"), NAME_None, TEXT("OnStageThreeClicked")},
+		{TEXT("Stage4"), TEXT("Stage4"), NAME_None, TEXT("OnStageFourClicked")},
+		{TEXT("Stage4_1"), TEXT("Stage5"), NAME_None, TEXT("OnStageFiveClicked")},
+		{TEXT("Stage4_2"), TEXT("Stage6"), NAME_None, TEXT("OnStageSixClicked")}
+	};
+
+	FText GetStageTitle(int32 Index)
+	{
+		return FText::Format(LOCTEXT("StageName", "스테이지 {0}"), FText::AsNumber(Index + 1));
+	}
+
+	UTextBlock* MakeLabel(UWidgetTree& Tree, FText Text, int32 Size)
+	{
+		UTextBlock* Label = Tree.ConstructWidget<UTextBlock>();
+		Label->SetText(Text);
+		Label->SetFont(T10UIFont::Make(Size));
+		Label->SetColorAndOpacity(FSlateColor(Gold));
+		Label->SetJustification(ETextJustify::Center);
+		return Label;
+	}
+
+	void ApplyStageButtonStyle(UButton& Button, const FLinearColor& Fill, bool bSelected)
+	{
+		FButtonStyle Style = Button.GetStyle();
+		Style.SetNormal(FSlateRoundedBoxBrush(Fill, 8.0f, Gold, bSelected ? 3.0f : 1.5f));
+		Style.SetHovered(FSlateRoundedBoxBrush(Fill * FLinearColor(1.25f, 1.25f, 1.25f), 8.0f, Gold, 2.0f));
+		Style.SetPressed(FSlateRoundedBoxBrush(Fill * FLinearColor(0.75f, 0.75f, 0.75f), 8.0f, Gold, 2.0f));
+		Style.SetDisabled(FSlateRoundedBoxBrush(Navy, 8.0f, Gold * 0.5f, 1.0f));
+		Button.SetStyle(Style);
+	}
+}
+
 UT10StageWidget::UT10StageWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
@@ -26,7 +80,13 @@ UT10StageWidget::UT10StageWidget(const FObjectInitializer& ObjectInitializer)
 		TEXT("/Game/Team10/UI/CodexMenu/T_Stage1Preview.T_Stage1Preview"));
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Star(
 		TEXT("/Game/Team10/UI/Asset_Icon/Icon_Resources_Star01_Gold.Icon_Resources_Star01_Gold"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> TimeOfDay(
+		TEXT("/Game/Team10/UI/CodexMenu/T_Stage1TimeOfDay.T_Stage1TimeOfDay"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Background(
+		TEXT("/Game/Team10/UI/CodexMenu/T_StageSelectionBackground.T_StageSelectionBackground"));
+	SelectionBackground = Background.Object;
 	StageOnePreview = Preview.Object;
+	StageOneTimeOfDay = TimeOfDay.Object;
 	StarIcon = Star.Object;
 }
 
@@ -36,41 +96,42 @@ void UT10StageWidget::NativeOnInitialized()
 	T10UIFont::ApplyToWidgetTree(WidgetTree);
 	SetIsFocusable(true);
 
-	const FLinearColor Gold(FColor::FromHex(TEXT("DDB46A")));
-	const FLinearColor Navy(FColor::FromHex(TEXT("152231")));
-	const FLinearColor Amber(FColor::FromHex(TEXT("715022")));
-	const UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this));
-	const FName StageNames[] = {TEXT("Stage"), TEXT("Stage2"), TEXT("Stage3"),
-		TEXT("Stage4"), TEXT("Stage4_1"), TEXT("Stage4_2")};
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(StageNames); ++Index)
+	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
+	if (!Canvas || !WidgetTree)
 	{
-		UButton* Button = Cast<UButton>(GetWidgetFromName(StageNames[Index]));
+		return;
+	}
+
+	if (SelectionBackground)
+	{
+		UImage* Background = WidgetTree->ConstructWidget<UImage>();
+		Background->SetBrushFromTexture(SelectionBackground);
+		Background->SetVisibility(ESlateVisibility::HitTestInvisible);
+		UCanvasPanelSlot* BackgroundSlot = Canvas->AddChildToCanvas(Background);
+		BackgroundSlot->SetAnchors(FAnchors(0, 0, 1, 1));
+		BackgroundSlot->SetOffsets(FMargin(0));
+		BackgroundSlot->SetZOrder(-1);
+	}
+
+	const UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this));
+	StageButtons.SetNum(UE_ARRAY_COUNT(Stages));
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Stages); ++Index)
+	{
+		UButton* Button = Cast<UButton>(GetWidgetFromName(Stages[Index].ButtonName));
 		if (!Button)
 		{
 			continue;
 		}
 
-		const bool bPlayable = Index == 0;
-		const FLinearColor Fill = bPlayable ? Amber : Navy;
-		FButtonStyle Style = Button->GetStyle();
-		Style.SetNormal(FSlateRoundedBoxBrush(Fill, 8.0f, Gold, 1.5f));
-		Style.SetHovered(FSlateRoundedBoxBrush(Fill * 1.25f, 8.0f, Gold, 2.0f));
-		Style.SetPressed(FSlateRoundedBoxBrush(Fill * 0.75f, 8.0f, Gold, 2.0f));
-		Style.SetDisabled(FSlateRoundedBoxBrush(Navy, 8.0f, Gold * 0.5f, 1.0f));
-		Button->SetStyle(Style);
-		Button->SetIsEnabled(bPlayable);
+		StageButtons[Index] = Button;
+		Button->SetIsEnabled(true);
+		FScriptDelegate Select;
+		Select.BindUFunction(this, Stages[Index].SelectHandler);
+		Button->OnClicked.AddUnique(Select);
 
+		const bool bPlayable = !Stages[Index].LevelName.IsNone();
 		UVerticalBox* Card = WidgetTree->ConstructWidget<UVerticalBox>();
 		Card->SetVisibility(ESlateVisibility::HitTestInvisible);
-		const auto AddLabel = [&](FText Text, int32 Size)
-		{
-			UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>();
-			Label->SetText(Text);
-			Label->SetFont(T10UIFont::Make(Size));
-			Label->SetColorAndOpacity(FSlateColor(Gold));
-			Label->SetJustification(ETextJustify::Center);
-			return Label;
-		};
 
 		USizeBox* PreviewArea = WidgetTree->ConstructWidget<USizeBox>();
 		PreviewArea->SetHeightOverride(142.0f);
@@ -86,17 +147,15 @@ void UT10StageWidget::NativeOnInitialized()
 		else
 		{
 			UOverlay* Placeholder = WidgetTree->ConstructWidget<UOverlay>();
-			UOverlaySlot* TextSlot = Placeholder->AddChildToOverlay(AddLabel(LOCTEXT("ComingSoon", "준비 중"), 23));
+			UOverlaySlot* TextSlot = Placeholder->AddChildToOverlay(MakeLabel(*WidgetTree, LOCTEXT("ComingSoon", "준비 중"), 23));
 			TextSlot->SetHorizontalAlignment(HAlign_Center);
 			TextSlot->SetVerticalAlignment(VAlign_Center);
 			PreviewArea->SetContent(Placeholder);
 		}
 		Card->AddChildToVerticalBox(PreviewArea)->SetPadding(FMargin(12, 0, 12, 8));
-		Card->AddChildToVerticalBox(AddLabel(
-			FText::Format(LOCTEXT("StageName", "스테이지 {0}"), FText::AsNumber(Index + 1)), 26));
+		Card->AddChildToVerticalBox(MakeLabel(*WidgetTree, GetStageTitle(Index), 26));
 
-		const FName StageId(*FString::Printf(TEXT("Stage%d"), Index + 1));
-		const int32 Stars = Instance ? Instance->GetStageStars(StageId) : INDEX_NONE;
+		const int32 Stars = Instance ? Instance->GetStageStars(Stages[Index].StageId) : INDEX_NONE;
 		UHorizontalBox* StarsRow = WidgetTree->ConstructWidget<UHorizontalBox>();
 		for (int32 StarIndex = 0; StarIndex < 3; ++StarIndex)
 		{
@@ -112,26 +171,138 @@ void UT10StageWidget::NativeOnInitialized()
 		UVerticalBoxSlot* StarsSlot = Card->AddChildToVerticalBox(StarsRow);
 		StarsSlot->SetHorizontalAlignment(HAlign_Center);
 		StarsSlot->SetPadding(FMargin(0, 6, 0, 2));
-		if (bPlayable)
-		{
-			Card->AddChildToVerticalBox(AddLabel(Stars == INDEX_NONE ?
-				LOCTEXT("NotCleared", "미클리어") : LOCTEXT("Cleared", "클리어"), 16));
-		}
 		Button->ClearChildren();
 		Button->SetContent(Card);
 
-		if (bPlayable)
-		{
-			Button->OnClicked.AddUniqueDynamic(this, &UT10StageWidget::OnStageOneClicked);
-		}
 	}
+
+	UBorder* Detail = WidgetTree->ConstructWidget<UBorder>();
+	Detail->SetBrush(FSlateRoundedBoxBrush(Navy, 10.0f, Gold, 2.0f));
+	Detail->SetPadding(FMargin(18, 25));
+	UCanvasPanelSlot* DetailSlot = Canvas->AddChildToCanvas(Detail);
+	DetailSlot->SetAnchors(FAnchors(0.685f, 0.18f, 0.965f, 0.84f));
+	DetailSlot->SetOffsets(FMargin(0));
+	DetailSlot->SetZOrder(5);
+
+	UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>();
+	Detail->SetContent(Content);
+	DetailTitle = MakeLabel(*WidgetTree, FText::GetEmpty(), 32);
+	Content->AddChildToVerticalBox(DetailTitle)->SetPadding(FMargin(0, 8, 0, 14));
+
+	const auto AddDivider = [&](UVerticalBox& Section)
+	{
+		UHorizontalBox* Divider = WidgetTree->ConstructWidget<UHorizontalBox>();
+		const auto AddLine = [&]()
+		{
+			UBorder* Line = WidgetTree->ConstructWidget<UBorder>();
+			Line->SetBrush(FSlateRoundedBoxBrush(Gold, 1.0f));
+			USizeBox* LineSize = WidgetTree->ConstructWidget<USizeBox>();
+			LineSize->SetHeightOverride(2.0f);
+			LineSize->SetContent(Line);
+			UHorizontalBoxSlot* LineSlot = Divider->AddChildToHorizontalBox(LineSize);
+			LineSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			LineSlot->SetVerticalAlignment(VAlign_Center);
+		};
+		AddLine();
+		Divider->AddChildToHorizontalBox(MakeLabel(*WidgetTree, LOCTEXT("DividerDiamond", "◆"), 14))
+			->SetPadding(FMargin(8, 0));
+		AddLine();
+		Section.AddChildToVerticalBox(Divider)->SetPadding(FMargin(0, 7));
+	};
+	UScaleBox* PreviewFit = WidgetTree->ConstructWidget<UScaleBox>();
+	PreviewFit->SetStretch(EStretch::ScaleToFit);
+	Content->AddChildToVerticalBox(PreviewFit)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+
+	UVerticalBox* Artwork = WidgetTree->ConstructWidget<UVerticalBox>();
+	AddDivider(*Artwork);
+	UOverlay* Preview = WidgetTree->ConstructWidget<UOverlay>();
+	Artwork->AddChildToVerticalBox(Preview);
+	DetailImage = WidgetTree->ConstructWidget<UImage>();
+	UOverlaySlot* ImageSlot = Preview->AddChildToOverlay(DetailImage);
+	ImageSlot->SetHorizontalAlignment(HAlign_Fill);
+	ImageSlot->SetVerticalAlignment(VAlign_Fill);
+
+	USizeBox* PlaceholderSize = WidgetTree->ConstructWidget<USizeBox>();
+	PlaceholderSize->SetWidthOverride(PreviewWidth);
+	PlaceholderSize->SetHeightOverride(PreviewWidth * 806.0 / 1080.0);
+	UOverlay* Placeholder = WidgetTree->ConstructWidget<UOverlay>();
+	PlaceholderSize->SetContent(Placeholder);
+	DetailPlaceholder = MakeLabel(*WidgetTree, LOCTEXT("ComingSoon", "준비 중"), 24);
+	UOverlaySlot* PlaceholderSlot = Placeholder->AddChildToOverlay(DetailPlaceholder);
+	PlaceholderSlot->SetHorizontalAlignment(HAlign_Center);
+	PlaceholderSlot->SetVerticalAlignment(VAlign_Center);
+	Preview->AddChildToOverlay(PlaceholderSize)->SetHorizontalAlignment(HAlign_Fill);
+	AddDivider(*Artwork);
+	CastChecked<UScaleBoxSlot>(PreviewFit->SetContent(Artwork))->SetVerticalAlignment(VAlign_Top);
+
+	ConfirmButton = WidgetTree->ConstructWidget<UButton>();
+	ApplyStageButtonStyle(*ConfirmButton, Amber, false);
+	ConfirmButton->SetContent(MakeLabel(*WidgetTree, LOCTEXT("ConfirmStage", "선택"), 27));
+	ConfirmButton->OnClicked.AddUniqueDynamic(this, &UT10StageWidget::ConfirmStage);
+	USizeBox* ConfirmSize = WidgetTree->ConstructWidget<USizeBox>();
+	ConfirmSize->SetHeightOverride(62.0f);
+	ConfirmSize->SetWidthOverride(190.0f);
+	ConfirmSize->SetContent(ConfirmButton);
+	UVerticalBoxSlot* ConfirmSlot = Content->AddChildToVerticalBox(ConfirmSize);
+	ConfirmSlot->SetHorizontalAlignment(HAlign_Center);
+	ConfirmSlot->SetPadding(FMargin(0, 10, 0, 4));
+
+	SelectStage(0);
 }
 
-void UT10StageWidget::OnStageOneClicked()
+void UT10StageWidget::SelectStage(int32 Index)
 {
+	if (!StageButtons.IsValidIndex(Index) || !StageButtons[Index] || !ConfirmButton)
+	{
+		return;
+	}
+
+	SelectedIndex = Index;
+	for (int32 ButtonIndex = 0; ButtonIndex < StageButtons.Num(); ++ButtonIndex)
+	{
+		if (UButton* Button = StageButtons[ButtonIndex])
+		{
+			const bool bSelected = ButtonIndex == SelectedIndex;
+			ApplyStageButtonStyle(*Button, bSelected ? Amber : Navy, bSelected);
+		}
+	}
+
+	const bool bPlayable = !Stages[Index].LevelName.IsNone();
+	UTexture2D* Art = Index == 0 ? (StageOneTimeOfDay ? StageOneTimeOfDay.Get() : StageOnePreview.Get()) : nullptr;
+	DetailTitle->SetText(GetStageTitle(Index));
+	FSlateBrush PreviewBrush;
+	PreviewBrush.SetResourceObject(Art);
+	if (Art)
+	{
+		constexpr float HeaderFraction = 84.0f / 890.0f;
+		const float Top = Art == StageOneTimeOfDay.Get() ? HeaderFraction : 0.0f;
+		PreviewBrush.SetUVRegion(FBox2f(FVector2f(0, Top), FVector2f(1, 1)));
+		PreviewBrush.SetImageSize(FVector2D(PreviewWidth, PreviewWidth * Art->GetSizeY() * (1.0f - Top) / Art->GetSizeX()));
+	}
+	DetailImage->SetBrush(PreviewBrush);
+	DetailImage->SetVisibility(Art ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	DetailPlaceholder->GetParent()->GetParent()->SetVisibility(Art ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	ConfirmButton->SetIsEnabled(bPlayable);
+}
+
+void UT10StageWidget::OnStageOneClicked() { SelectStage(0); }
+void UT10StageWidget::OnStageTwoClicked() { SelectStage(1); }
+void UT10StageWidget::OnStageThreeClicked() { SelectStage(2); }
+void UT10StageWidget::OnStageFourClicked() { SelectStage(3); }
+void UT10StageWidget::OnStageFiveClicked() { SelectStage(4); }
+void UT10StageWidget::OnStageSixClicked() { SelectStage(5); }
+
+void UT10StageWidget::ConfirmStage()
+{
+	if (!StageButtons.IsValidIndex(SelectedIndex) || Stages[SelectedIndex].LevelName.IsNone())
+	{
+		return;
+	}
+
 	if (UT10GameInstance* GameInstance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
 	{
-		GameInstance->StartStage(TEXT("Stage1"), TEXT("/Game/Team10/Maps/L_Stage1"));
+		const FStageEntry& Stage = Stages[SelectedIndex];
+		GameInstance->StartStage(Stage.StageId, Stage.LevelName);
 	}
 }
 
