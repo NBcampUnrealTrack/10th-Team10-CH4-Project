@@ -13,6 +13,33 @@ namespace
     };
 }
 
+int32 AEnemy::GetTierBaseDamage() const
+{
+    for (const UClass* Class = GetClass(); Class && Class != AEnemy::StaticClass(); Class = Class->GetSuperClass())
+    {
+        const FString Name = Class->GetName();
+        if (Name.StartsWith(TEXT("Boss_")))
+        {
+            return 40;
+        }
+        if (Name.StartsWith(TEXT("King_")))
+        {
+            return 20;
+        }
+        if (Name.StartsWith(TEXT("Elite_")))
+        {
+            return 10;
+        }
+        const FName ClassName = Class->GetFName();
+        if (ClassName == TEXT("Wolf_C") || ClassName == TEXT("Orc_C") ||
+            ClassName == TEXT("Slime_C") || ClassName == TEXT("Skeleton_C"))
+        {
+            return 5;
+        }
+    }
+    return BaseDamage;
+}
+
 AEnemy::ECombatTrait AEnemy::FindCombatTrait(const UClass* EnemyClass)
 {
     static const TMap<FName, ECombatTrait> Traits = {
