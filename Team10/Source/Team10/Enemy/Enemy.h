@@ -97,6 +97,7 @@ private:
 
     static ECombatTrait FindCombatTrait(const UClass* EnemyClass);
     static int32 GetBossSummonCount(const UClass* EnemyClass);
+    static int32 GetSlimeTier(const UClass* EnemyClass);
     static int32 GetSlimeFamilySize(int32 Tier);
     int32 GetUnresolvedWaveCount() const;
     int32 GetTierBaseDamage() const;
