@@ -156,7 +156,10 @@ void ATowerBase::TryAttack()
 
     AimAttackLauncher(*Target, 0.0f);
     const bool bSandAttack = AttackStyle == ETowerAttackStyle::Sand;
-    const FTransform SpawnTransform(FRotator::ZeroRotator, GetLaunchLocation());
+    const UPaperSpriteComponent* LoadedProjectile = LoadedProjectiles.IsValidIndex(NextLoadedProjectile)
+        ? LoadedProjectiles[NextLoadedProjectile].Get() : nullptr;
+    const FVector LaunchLocation = LoadedProjectile ? LoadedProjectile->GetComponentLocation() : GetLaunchLocation();
+    const FTransform SpawnTransform(FRotator::ZeroRotator, LaunchLocation);
     ATowerProjectile* Projectile = GetWorld()->SpawnActorDeferred<ATowerProjectile>(
         ProjectileClass, SpawnTransform, this, GetInstigator(),
         ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
@@ -223,6 +226,7 @@ void ATowerBase::BeginPlay()
     Sprite->SetRelativeScale3D(Sprite->GetRelativeScale3D() * 1.5);
     UpdateTowerVisual();
     InitializeAttackVisuals();
+    InitializeLoadedProjectiles();
     Super::BeginPlay();
 
     if (UT10AugmentSubsystem* Augments = GetWorld()->GetSubsystem<UT10AugmentSubsystem>())

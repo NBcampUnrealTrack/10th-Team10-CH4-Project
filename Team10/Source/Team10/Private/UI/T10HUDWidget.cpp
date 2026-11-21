@@ -1,6 +1,6 @@
 #include "UI/T10HUDWidget.h"
-#include "Augment/T10AugmentPanelWidget.h"
 #include "GameState/T10GameStateBase.h"
+#include "Augment/T10AugmentPanelWidget.h"
 #include "Components/Button.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -46,7 +46,7 @@ void UT10HUDWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 	SetVisibility(ESlateVisibility::Visible);
-	AttachAugmentPanel();
+
 
 	UWorld* World = GetWorld();
 	UButton* SummonButton = Cast<UButton>(GetWidgetFromName(TEXT("Build_Button")));
@@ -62,6 +62,8 @@ void UT10HUDWidget::NativeConstruct()
 	{
 		return;
 	}
+
+	EnsureAugmentPanel();
 
 	if (!TowerIcon)
 	{
@@ -109,29 +111,34 @@ void UT10HUDWidget::NativeConstruct()
 	OnTimeOfDayChanged(T10GameStateBase->GetTimeOfDay());
 }
 
-void UT10HUDWidget::AttachAugmentPanel()
+void UT10HUDWidget::EnsureAugmentPanel()
 {
 	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
-	if (!Canvas || !AugmentPanelClass || AugmentPanel)
+	if (AugmentPanel || !Canvas || !WidgetTree || !AugmentPanelClass)
 	{
 		return;
 	}
 
-	for (UWidget* Child : Canvas->GetAllChildren())
+	WidgetTree->ForEachWidget([this](UWidget* Widget)
 	{
-		if (Cast<UT10AugmentPanelWidget>(Child))
+		if (!AugmentPanel)
 		{
-			return;
+			AugmentPanel = Cast<UT10AugmentPanelWidget>(Widget);
 		}
+	});
+	if (AugmentPanel)
+	{
+		return;
 	}
 
-	AugmentPanel = CreateWidget<UT10AugmentPanelWidget>(this, AugmentPanelClass);
-	if (UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(AugmentPanel))
+	AugmentPanel = WidgetTree->ConstructWidget<UT10AugmentPanelWidget>(AugmentPanelClass, TEXT("AcquiredAugmentPanel"));
+	if (AugmentPanel)
 	{
-		PanelSlot->SetAnchors(FAnchors(1.0f, 0.0f));
-		PanelSlot->SetAlignment(FVector2D(1.0, 0.0));
-		PanelSlot->SetPosition(FVector2D(-24.0, 24.0));
+		UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(AugmentPanel);
+		PanelSlot->SetAnchors(FAnchors(0.0f, 0.0f));
+		PanelSlot->SetPosition(FVector2D(24.0, 140.0));
 		PanelSlot->SetAutoSize(true);
+		PanelSlot->SetZOrder(20);
 	}
 }
 

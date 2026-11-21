@@ -183,7 +183,12 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Tower|Attack Visuals")
     TObjectPtr<UPointLightComponent> AttackChargeLight;
 
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UPaperSpriteComponent>> LoadedProjectiles;
+
     void InitializeAttackVisuals();
+    void InitializeLoadedProjectiles();
+    void UpdateLoadedProjectiles(double Now);
     void UpdateAttackVisuals(float DeltaSeconds);
     FVector GetLaunchLocation() const;
     void AimAttackLauncher(const AEnemy& Target, float DeltaSeconds);
@@ -191,6 +196,9 @@ private:
 
     TWeakObjectPtr<AEnemy> VisualAttackTarget;
     FVector AttackPreviewScale = FVector::OneVector;
+    int32 NextLoadedProjectile = 0;
+    float LoadedProjectileRadius = 0.0f;
+    double LoadedProjectileHeightStep = 0.0;
     double LastAttackVisualTime = -1.0;
     double ChargeStartTime = -1.0;
     double NextAimUpdate = 0.0;

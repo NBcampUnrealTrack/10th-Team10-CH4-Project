@@ -9,6 +9,7 @@
 class ATowerBase;
 class ATargetPoint;
 class AT10GameModeBase;
+class UT10AugmentPanelWidget;
 class UButton;
 class UImage;
 class UNativeWidgetHost;
@@ -17,7 +18,6 @@ class UEditableText;
 class UProgressBar;
 class UTexture2D;
 class UUserWidget;
-class UT10AugmentPanelWidget;
 
 UCLASS()
 class TEAM10_API UT10HUDWidget : public UUserWidget
@@ -80,12 +80,11 @@ protected:
 	virtual void NativeOnMouseCaptureLost(const FCaptureLostEvent& Event) override;
 
 private:
-	void AttachAugmentPanel();
-
 	UFUNCTION()
 	void HandleSummonClicked();
 
 	bool ShowPendingTower(ATowerBase& Tower);
+	void EnsureAugmentPanel();
 	void ShowTowerInfo(ATowerBase& Tower);
 	void HideTowerInfo();
 	bool IsPointerOverTowerInfo(const FVector2D& ScreenPosition) const;
@@ -120,6 +119,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> TowerResummonTexture;
+
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<UTexture2D>> TowerPortraits;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPrimitiveComponent> RelocationPreview;

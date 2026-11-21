@@ -186,6 +186,39 @@ bool FTowerCombatTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Swap locks the destination tower"), DeferredTower->CanRelocate(12));
     TestTrue(TEXT("Both towers unlock four waves after a swap"), Tower->CanRelocate(13) && DeferredTower->CanRelocate(13));
 
+    UClass* FireTowerClass = LoadClass<ATowerBase>(nullptr, TEXT("/Game/Tower/BP/Legend/FireTower.FireTower_C"));
+    if (TestNotNull(TEXT("Legendary fire tower class"), FireTowerClass))
+    {
+        const FVector FireTowerLocation(5000.0, 0.0, 0.0);
+        const FTransform TargetTransform(FireTowerLocation + FVector(150.0, 0.0, 0.0));
+        AEnemy* DurableTarget = World->SpawnActorDeferred<AEnemy>(AEnemy::StaticClass(), TargetTransform);
+        FindFProperty<FFloatProperty>(AEnemy::StaticClass(), TEXT("MaxHp"))
+            ->SetPropertyValue_InContainer(DurableTarget, 100000.0f);
+        DurableTarget->FinishSpawning(TargetTransform);
+
+        ATowerBase* FireTower = World->SpawnActor<ATowerBase>(FireTowerClass, FireTowerLocation, FRotator::ZeroRotator);
+        if (TestNotNull(TEXT("Legendary fire tower"), FireTower))
+        {
+            FireTower->ConfirmPlacement();
+            TArray<UPaperSpriteComponent*> Sprites;
+            FireTower->GetComponents(Sprites);
+            auto CountVisibleProjectiles = [&Sprites, FireTower]()
+            {
+                return Sprites.FilterByPredicate([FireTower](const UPaperSpriteComponent* Component)
+                {
+                    return Component != FireTower->GetTowerSprite() && Component->IsVisible();
+                }).Num();
+            };
+            TestEqual(TEXT("Legendary tower starts with four visible projectiles"), CountVisibleProjectiles(), 4);
+            for (const int32 Remaining : {3, 2, 1, 4})
+            {
+                AdvanceTime(FireTower->GetEffectiveAttackInterval());
+                TestEqual(TEXT("Each attack consumes one projectile and the last refills all"),
+                    CountVisibleProjectiles(), Remaining);
+            }
+        }
+    }
+
     World->DestroyWorld(false);
     GEngine->DestroyWorldContext(World);
     return true;
