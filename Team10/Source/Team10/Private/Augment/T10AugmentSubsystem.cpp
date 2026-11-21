@@ -250,6 +250,7 @@ void UT10AugmentSubsystem::OpenSelection()
 	}
 
 	SelectWidget->SetupOptions(CurrentOptions);
+	SelectWidget->FadeIn();
 	SelectWidget->AddToViewport(10);
 }
 
@@ -318,7 +319,12 @@ void UT10AugmentSubsystem::SelectAugment(int32 OptionIndex)
 
 	OnAugmentAcquired.Broadcast(Picked, GroupCount);
 
-	CloseSelection();
+	if (SelectWidget)
+	{
+		SelectWidget->FadeOut(FSimpleDelegate::CreateUObject(this, &UT10AugmentSubsystem::NotifySelectionComplete));
+		return;
+	}
+
 	NotifySelectionComplete();
 }
 
@@ -545,6 +551,7 @@ void UT10AugmentSubsystem::CloseSelection()
 
 void UT10AugmentSubsystem::NotifySelectionComplete()
 {
+	CloseSelection();
 	if (AT10GameModeBase* GM = GetWorld()->GetAuthGameMode<AT10GameModeBase>())
 	{
 		GM->CompleteAugmentSelect();

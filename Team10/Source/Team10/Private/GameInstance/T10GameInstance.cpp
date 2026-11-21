@@ -1,28 +1,261 @@
 ﻿#include "GameInstance/T10GameInstance.h"
-#include "Kismet/GameplayStatics.h"
 
-// 스테이지 선택 화면
-// UI 연결 필요
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/Texture2D.h"
+#include "Kismet/GameplayStatics.h"
+#include "MoviePlayer.h"
+#include "Styling/CoreStyle.h"
+#include "UObject/ConstructorHelpers.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/SOverlay.h"
+
+namespace
+{
+	constexpr float FadeDuration = 0.4f;
+	constexpr float LoadingPreviewDuration = 0.25f;
+	constexpr int32 TransitionZOrder = 10000;
+}
+
+UT10GameInstance::UT10GameInstance()
+{
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Artwork(TEXT("/Game/Team10/UI/T_LoadingWizard.T_LoadingWizard"));
+	LoadingArtworkTexture = Artwork.Object;
+}
+
+void UT10GameInstance::Init()
+{
+	Super::Init();
+	FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UT10GameInstance::HandleMapLoaded);
+	if (GEngine)
+	{
+		GEngine->OnTravelFailure().AddUObject(this, &UT10GameInstance::HandleTravelFailure);
+	}
+	if (LoadingArtworkTexture)
+	{
+		LoadingArtworkBrush = MakeShared<FSlateBrush>();
+		LoadingArtworkBrush->SetResourceObject(LoadingArtworkTexture);
+		LoadingArtworkBrush->SetImageSize(FVector2D(LoadingArtworkTexture->GetSizeX(), LoadingArtworkTexture->GetSizeY()));
+	}
+}
+
+void UT10GameInstance::Shutdown()
+{
+	FTSTicker::RemoveTicker(TransitionTicker);
+	TransitionTicker.Reset();
+	FCoreUObjectDelegates::PostLoadMapWithWorld.RemoveAll(this);
+	if (GEngine)
+	{
+		GEngine->OnTravelFailure().RemoveAll(this);
+	}
+	RemoveTransitionOverlay();
+	Super::Shutdown();
+}
+
+void UT10GameInstance::RevealMenu()
+{
+	if (ScreenTransition == EScreenTransition::Idle && AddTransitionOverlay(1.0f))
+	{
+		SetTransitionPhase(EScreenTransition::FadeFromBlack);
+	}
+}
+
+void UT10GameInstance::FadeBetweenMenus(TFunction<void()> SwapMenu)
+{
+	if (ScreenTransition != EScreenTransition::Idle)
+	{
+		return;
+	}
+	if (!AddTransitionOverlay(0.0f))
+	{
+		SwapMenu();
+		return;
+	}
+
+	PendingMenuSwap = MoveTemp(SwapMenu);
+	SetTransitionPhase(EScreenTransition::FadeToBlack);
+}
+
+TSharedRef<SWidget> UT10GameInstance::MakeTransitionOverlay(TSharedPtr<SWidget>& OutArtwork) const
+{
+	const TSharedRef<SOverlay> Overlay = SNew(SOverlay)
+		+ SOverlay::Slot()
+		[
+			SNew(SImage).Image(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"))).ColorAndOpacity(FLinearColor::Black)
+		];
+	if (LoadingArtworkBrush)
+	{
+		const TSharedPtr<FSlateBrush> Brush = LoadingArtworkBrush;
+		OutArtwork = SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+		[
+			SNew(SImage).Image_Lambda([Brush]() { return Brush.Get(); })
+		];
+		Overlay->AddSlot()[OutArtwork.ToSharedRef()];
+	}
+	return Overlay;
+}
+
+bool UT10GameInstance::AddTransitionOverlay(float Opacity)
+{
+	UGameViewportClient* Viewport = GetGameViewportClient();
+	if (!Viewport || !Viewport->GetGameViewportWidget().IsValid())
+	{
+		return false;
+	}
+
+	TransitionOverlay = MakeTransitionOverlay(TransitionArtwork);
+	TransitionOverlay->SetRenderOpacity(Opacity);
+	if (TransitionArtwork)
+	{
+		TransitionArtwork->SetVisibility(EVisibility::Collapsed);
+	}
+	Viewport->AddViewportWidgetContent(TransitionOverlay.ToSharedRef(), TransitionZOrder);
+	TransitionViewport = Viewport;
+	return true;
+}
+
+void UT10GameInstance::RemoveTransitionOverlay()
+{
+	if (UGameViewportClient* Viewport = TransitionViewport.Get(); Viewport && TransitionOverlay)
+	{
+		Viewport->RemoveViewportWidgetContent(TransitionOverlay.ToSharedRef());
+	}
+	TransitionViewport.Reset();
+	TransitionOverlay.Reset();
+	TransitionArtwork.Reset();
+}
+
+void UT10GameInstance::SetTransitionPhase(EScreenTransition Phase)
+{
+	ScreenTransition = Phase;
+	TransitionElapsed = 0.0f;
+	if (!TransitionTicker.IsValid())
+	{
+		TransitionTicker = FTSTicker::GetCoreTicker().AddTicker(
+			FTickerDelegate::CreateUObject(this, &UT10GameInstance::TickTransition));
+	}
+}
+
+bool UT10GameInstance::TickTransition(float DeltaSeconds)
+{
+	TransitionElapsed += FMath::Min(DeltaSeconds, 0.05f);
+	const float Progress = FMath::Clamp(TransitionElapsed / FadeDuration, 0.0f, 1.0f);
+	switch (ScreenTransition)
+	{
+	case EScreenTransition::FadeToBlack:
+		TransitionOverlay->SetRenderOpacity(Progress);
+		if (Progress >= 1.0f)
+		{
+			if (PendingMenuSwap)
+			{
+				TFunction<void()> SwapMenu = MoveTemp(PendingMenuSwap);
+				SwapMenu();
+				SetTransitionPhase(EScreenTransition::FadeFromBlack);
+			}
+			else
+			{
+				if (TransitionArtwork)
+				{
+					TransitionArtwork->SetVisibility(EVisibility::Visible);
+				}
+				SetTransitionPhase(EScreenTransition::ShowLoading);
+			}
+		}
+		break;
+	case EScreenTransition::ShowLoading:
+		if (TransitionElapsed >= LoadingPreviewDuration)
+		{
+			SetTransitionPhase(EScreenTransition::Travel);
+			if (IsMoviePlayerEnabled())
+			{
+				TSharedPtr<SWidget> MovieArtwork;
+				FLoadingScreenAttributes Attributes;
+				Attributes.WidgetLoadingScreen = MakeTransitionOverlay(MovieArtwork);
+				GetMoviePlayer()->SetupLoadingScreen(Attributes);
+			}
+			UGameplayStatics::OpenLevel(this, PendingLevel);
+		}
+		break;
+	case EScreenTransition::FadeFromBlack:
+		TransitionOverlay->SetRenderOpacity(1.0f - Progress);
+		if (Progress >= 1.0f)
+		{
+			RemoveTransitionOverlay();
+			ScreenTransition = EScreenTransition::Idle;
+			TransitionTicker.Reset();
+			return false;
+		}
+		break;
+	default:
+		break;
+	}
+	return true;
+}
+
+void UT10GameInstance::HandleMapLoaded(UWorld* LoadedWorld)
+{
+	if (ScreenTransition != EScreenTransition::Travel || !LoadedWorld || LoadedWorld->GetGameInstance() != this)
+	{
+		return;
+	}
+	PendingLevel = NAME_None;
+	RemoveTransitionOverlay();
+	if (AddTransitionOverlay(1.0f))
+	{
+		if (TransitionArtwork)
+		{
+			TransitionArtwork->SetVisibility(EVisibility::Visible);
+		}
+		SetTransitionPhase(EScreenTransition::FadeFromBlack);
+	}
+	else
+	{
+		FTSTicker::RemoveTicker(TransitionTicker);
+		TransitionTicker.Reset();
+		ScreenTransition = EScreenTransition::Idle;
+	}
+}
+
+void UT10GameInstance::HandleTravelFailure(UWorld* World, ETravelFailure::Type Failure, const FString& Error)
+{
+	if (World && World->GetGameInstance() == this && ScreenTransition == EScreenTransition::Travel)
+	{
+		PendingLevel = NAME_None;
+		SetTransitionPhase(EScreenTransition::FadeFromBlack);
+	}
+}
+
 void UT10GameInstance::StartStage(FName StageId, FName LevelName)
 {
 	if (StageId.IsNone() || LevelName.IsNone())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("UT10GameInstance::StartStage: StageId Or LevelName Empty"));
+		UE_LOG(LogTemp, Warning, TEXT("UT10GameInstance::StartStage: StageId or LevelName is empty"));
+		return;
+	}
+	if (ScreenTransition != EScreenTransition::Idle)
+	{
 		return;
 	}
 
 	SelectedStageId = StageId;
-	SelectedLevelName = LevelName; // 재시작용으로 기억
-	UGameplayStatics::OpenLevel(this, LevelName);
+	SelectedLevelName = LevelName;
+	if (AddTransitionOverlay(0.0f))
+	{
+		PendingLevel = LevelName;
+		SetTransitionPhase(EScreenTransition::FadeToBlack);
+	}
+	else
+	{
+		UGameplayStatics::OpenLevel(this, LevelName);
+	}
 }
 
-// 스테이지 재 시작
 void UT10GameInstance::RestartStage()
 {
 	StartStage(SelectedStageId, SelectedLevelName);
 }
 
-// 메인레벨로 이동
 void UT10GameInstance::ReturnToMainMenu()
 {
 	if (MainMenuLevelName.IsNone())
@@ -34,13 +267,10 @@ void UT10GameInstance::ReturnToMainMenu()
 	UGameplayStatics::OpenLevel(this, MainMenuLevelName);
 }
 
-// 스테이지 클리어 기록
 void UT10GameInstance::MarkStageCleared(FName StageId)
 {
-	if (StageId.IsNone())
+	if (!StageId.IsNone())
 	{
-		return;
+		ClearedStageIds.Add(StageId);
 	}
-
-	ClearedStageIds.Add(StageId);
 }

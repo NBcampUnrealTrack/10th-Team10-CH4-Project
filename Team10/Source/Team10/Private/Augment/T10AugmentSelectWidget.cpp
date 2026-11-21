@@ -1,10 +1,13 @@
 ﻿#include "Augment/T10AugmentSelectWidget.h"
 #include "Augment/T10AugmentSubsystem.h"
 #include "Blueprint/WidgetTree.h"
+#include "Brushes/SlateColorBrush.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
@@ -15,10 +18,66 @@ void UT10AugmentSelectWidget::NativeOnInitialized()
 	Super::NativeOnInitialized();
 
 	// WBP로 디자인한 경우에는 그 레이아웃을 그대로 사용
-	if (WidgetTree && !WidgetTree->RootWidget)
+	if (!WidgetTree)
+	{
+		return;
+	}
+	if (!WidgetTree->RootWidget)
 	{
 		BuildTempLayout();
 	}
+
+	UWidget* Cards = WidgetTree->RootWidget;
+	UOverlay* Overlay = WidgetTree->ConstructWidget<UOverlay>();
+	UBorder* Dimmer = WidgetTree->ConstructWidget<UBorder>();
+	Dimmer->SetBrush(FSlateColorBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.62f)));
+	UOverlaySlot* DimmerSlot = Overlay->AddChildToOverlay(Dimmer);
+	DimmerSlot->SetHorizontalAlignment(HAlign_Fill);
+	DimmerSlot->SetVerticalAlignment(VAlign_Fill);
+
+	UOverlaySlot* CardSlot = Overlay->AddChildToOverlay(Cards);
+	CardSlot->SetHorizontalAlignment(HAlign_Fill);
+	CardSlot->SetVerticalAlignment(VAlign_Fill);
+	WidgetTree->RootWidget = Overlay;
+}
+
+void UT10AugmentSelectWidget::NativeDestruct()
+{
+	FTSTicker::RemoveTicker(FadeTicker);
+	FadeTicker.Reset();
+	Super::NativeDestruct();
+}
+
+void UT10AugmentSelectWidget::FadeIn()
+{
+	SetRenderOpacity(0.0f);
+	FadeTo(1.0f, 0.55f, FSimpleDelegate());
+}
+
+void UT10AugmentSelectWidget::FadeOut(FSimpleDelegate OnFinished)
+{
+	FadeTo(0.0f, 0.4f, MoveTemp(OnFinished));
+}
+
+void UT10AugmentSelectWidget::FadeTo(float TargetOpacity, float Duration, FSimpleDelegate OnFinished)
+{
+	FTSTicker::RemoveTicker(FadeTicker);
+	FadeTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this,
+		[this, InitialOpacity = GetRenderOpacity(), TargetOpacity, Duration, Elapsed = 0.0f,
+			OnFinished = MoveTemp(OnFinished)](float DeltaSeconds) mutable
+		{
+			Elapsed += DeltaSeconds;
+			const float Alpha = FMath::Clamp(Elapsed / Duration, 0.0f, 1.0f);
+			SetRenderOpacity(FMath::InterpEaseInOut(InitialOpacity, TargetOpacity, Alpha, 2.0f));
+			if (Alpha < 1.0f)
+			{
+				return true;
+			}
+
+			FadeTicker.Reset();
+			OnFinished.ExecuteIfBound();
+			return false;
+		}));
 }
 
 void UT10AugmentSelectWidget::SetupOptions(const TArray<FT10AugmentData>& InOptions)
@@ -87,7 +146,7 @@ void UT10AugmentSelectWidget::SelectOption(int32 OptionIndex)
 void UT10AugmentSelectWidget::BuildTempLayout()
 {
 	UBorder* Background = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Background->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f));
+	Background->SetBrushColor(FLinearColor::Transparent);
 	Background->SetHorizontalAlignment(HAlign_Center);
 	Background->SetVerticalAlignment(VAlign_Center);
 	WidgetTree->RootWidget = Background;

@@ -13,8 +13,69 @@
 #include "Components/SphereComponent.h"
 #include "UObject/UnrealType.h"
 #include "Camera/CameraActor.h"
+#include "PaperFlipbook.h"
+#include "PaperFlipbookComponent.h"
 #include "PaperSpriteComponent.h"
 #include "Paper2DModule.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyFootAlignmentTest, "Team10.Combat.EnemyFootAlignment",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEnemyFootAlignmentTest::RunTest(const FString& Parameters)
+{
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+    if (!TestNotNull(TEXT("Test world"), World))
+    {
+        return false;
+    }
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT
+    {
+        World->DestroyWorld(false);
+        GEngine->DestroyWorldContext(World);
+    };
+    World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+    FURL URL;
+    URL.AddOption(TEXT("game=/Script/Engine.GameModeBase"));
+    World->SetGameMode(URL);
+    World->InitializeActorsForPlay(URL);
+    World->BeginPlay();
+
+    constexpr const TCHAR* EnemyNames[] = {
+        TEXT("Skeleton"), TEXT("Slime"), TEXT("Wolf"), TEXT("Orc"),
+        TEXT("Elite_Skeleton"), TEXT("Elite_Slime"), TEXT("Elite_Wolf"), TEXT("Elite_Orc"),
+        TEXT("King_Skeleton"), TEXT("King_Slime"), TEXT("King_Wolf"), TEXT("King_Orc"),
+        TEXT("Boss_Griffin"), TEXT("Boss_Dragon")
+    };
+    TOptional<double> SkeletonFootHeight;
+    for (const TCHAR* Name : EnemyNames)
+    {
+        const FString AssetPath = FString::Printf(TEXT("/Game/Enemy/BP/%s.%s_C"), Name, Name);
+        UClass* EnemyClass = LoadClass<AEnemy>(nullptr, *AssetPath);
+        if (!TestNotNull(FString::Printf(TEXT("%s class"), Name), EnemyClass))
+        {
+            continue;
+        }
+        AEnemy* Enemy = World->SpawnActor<AEnemy>(EnemyClass);
+        UPaperFlipbookComponent* Sprite = Enemy ? Enemy->FindComponentByClass<UPaperFlipbookComponent>() : nullptr;
+        if (!TestNotNull(FString::Printf(TEXT("%s sprite"), Name), Sprite) || !Sprite->GetFlipbook())
+        {
+            AddError(FString::Printf(TEXT("%s has no flipbook"), Name));
+            continue;
+        }
+        const double FootHeight = Sprite->GetFlipbook()->GetRenderBounds()
+            .TransformBy(Sprite->GetComponentTransform()).GetBox().Min.Z - Enemy->GetActorLocation().Z;
+        if (!SkeletonFootHeight.IsSet())
+        {
+            SkeletonFootHeight = FootHeight;
+        }
+        AddInfo(FString::Printf(TEXT("ENEMY_FOOT %s %.3f"), Name, FootHeight));
+        TestTrue(FString::Printf(TEXT("%s matches the skeleton foot height"), Name),
+            FMath::IsNearlyEqual(FootHeight, SkeletonFootHeight.GetValue(), 0.1));
+        Enemy->Destroy();
+    }
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTowerCombatTest, "Team10.Combat.PlacementAndSlow",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

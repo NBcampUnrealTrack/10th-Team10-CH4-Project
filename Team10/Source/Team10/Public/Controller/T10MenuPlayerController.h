@@ -72,6 +72,7 @@ private:
 	void ShowGameClearWidget();
 
 	void ClearAllWidgets();
+	void DisplayStageWidget();
 
 	void RetryGame();
 
