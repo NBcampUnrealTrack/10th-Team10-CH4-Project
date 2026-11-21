@@ -6,6 +6,7 @@
 #include "T10TowerFX.generated.h"
 
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UPointLightComponent;
 class UStaticMeshComponent;
 
@@ -21,6 +22,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	void Setup(ET10TowerFeedbackEvent InEvent, int32 InStar, const FLinearColor& InColor);
+	static UMaterialInterface* PrecacheGlow(AActor& Host);
 
 private:
 	UStaticMeshComponent* CreateShape(const TCHAR* Name, UStaticMesh* Mesh);

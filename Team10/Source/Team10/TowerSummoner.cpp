@@ -24,6 +24,18 @@ ATowerSummoner::ATowerSummoner()
     PrimaryActorTick.bCanEverTick = false;
 }
 
+void ATowerSummoner::PrecacheLegendaryVisuals(AActor& Host, TSet<UClass*>& PreparedClasses) const
+{
+    for (const TSubclassOf<ATowerBase>& TowerClass : GetUsableClasses(LegendaryTowers))
+    {
+        if (!PreparedClasses.Contains(TowerClass.Get()))
+        {
+            PreparedClasses.Add(TowerClass.Get());
+            TowerClass.GetDefaultObject()->PrecacheVisuals(Host);
+        }
+    }
+}
+
 TArray<TSubclassOf<ATowerBase>> ATowerSummoner::GetUsableClasses(
     const TArray<TSubclassOf<ATowerBase>>& Pool)
 {

@@ -4,9 +4,12 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Feedback/T10TowerFeedbackSubsystem.h"
 #include "GameMode/T10GameModeBase.h"
 #include "Kismet/GameplayStatics.h"
 #include "MoviePlayer.h"
+#include "Misc/App.h"
 #include "PipelineStateCache.h"
 #include "ShaderCompiler.h"
 #include "ShaderPipelineCache.h"
@@ -15,6 +18,7 @@
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SOverlay.h"
+#include "../../TowerSummoner.h"
 
 namespace
 {
@@ -63,6 +67,11 @@ void UT10GameInstance::Shutdown()
 {
 	FTSTicker::RemoveTicker(TransitionTicker);
 	TransitionTicker.Reset();
+	if (AActor* Actor = ShaderWarmupActor.Get())
+	{
+		Actor->Destroy();
+	}
+	ShaderWarmupActor.Reset();
 	FCoreUObjectDelegates::PostLoadMapWithWorld.RemoveAll(this);
 	if (GEngine)
 	{
@@ -197,10 +206,24 @@ bool UT10GameInstance::TickTransition(float DeltaSeconds)
 		}
 		break;
 	case EScreenTransition::WarmUpShaders:
+		if (!bStageVisualsQueued)
+		{
+			bStageVisualsQueued = true;
+			if (UWorld* World = LoadedStageWorld.Get())
+			{
+				PrecacheStageTowerVisuals(*World);
+			}
+			break;
+		}
 		// Keep ticking the engine so shader results and newly queued pipelines can be processed.
 		ShaderIdleFrames = HasPendingShaderWork() ? 0 : ShaderIdleFrames + 1;
 		if (ShaderIdleFrames >= RequiredShaderIdleFrames)
 		{
+			if (AActor* Actor = ShaderWarmupActor.Get())
+			{
+				Actor->Destroy();
+			}
+			ShaderWarmupActor.Reset();
 			UE_LOG(LogTemp, Log, TEXT("Stage shader warmup complete: %s"), *GetNameSafe(LoadedStageWorld.Get()));
 			SetTransitionPhase(EScreenTransition::FadeFromBlack);
 		}
@@ -248,8 +271,39 @@ void UT10GameInstance::HandleMapLoaded(UWorld* LoadedWorld)
 		TransitionArtwork->SetVisibility(EVisibility::Visible);
 	}
 	ShaderIdleFrames = 0;
+	bStageVisualsQueued = false;
 	UE_LOG(LogTemp, Log, TEXT("Waiting for stage shader warmup: %s"), *GetNameSafe(LoadedWorld));
 	SetTransitionPhase(EScreenTransition::WarmUpShaders);
+}
+
+void UT10GameInstance::PrecacheStageTowerVisuals(UWorld& World)
+{
+	TActorIterator<ATowerSummoner> Summoner(&World);
+	if (!FApp::CanEverRender() || !Summoner)
+	{
+		return;
+	}
+
+	FActorSpawnParameters Params;
+	Params.ObjectFlags = RF_Transient;
+	AActor* Host = World.SpawnActor<AActor>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
+	if (!Host)
+	{
+		return;
+	}
+	Host->SetActorHiddenInGame(true);
+	ShaderWarmupActor = Host;
+
+	TSet<UClass*> PreparedClasses;
+	for (; Summoner; ++Summoner)
+	{
+		Summoner->PrecacheLegendaryVisuals(*Host, PreparedClasses);
+	}
+	if (UT10TowerFeedbackSubsystem* Feedback = World.GetSubsystem<UT10TowerFeedbackSubsystem>())
+	{
+		Feedback->PrecacheLegendaryEffects(*Host);
+	}
+	UE_LOG(LogTemp, Log, TEXT("Queued legendary tower visuals during loading: %d classes"), PreparedClasses.Num());
 }
 
 void UT10GameInstance::HandleTravelFailure(UWorld* World, ETravelFailure::Type Failure, const FString& Error)

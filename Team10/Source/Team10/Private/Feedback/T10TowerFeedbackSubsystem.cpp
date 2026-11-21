@@ -12,6 +12,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -241,6 +242,53 @@ namespace
 	FString MakeStars(int32 Star)
 	{
 		return FString::ChrN(FMath::Clamp(Star, LowestStar, HighestStar), TEXT('★'));
+	}
+
+	FString GetEffectClassPath(ET10TowerFeedbackEvent Event, int32 Star)
+	{
+		FString AssetName = TEXT("BP_TowerPlaceFX");
+		if (Event == ET10TowerFeedbackEvent::Summon || Event == ET10TowerFeedbackEvent::Resummon)
+		{
+			AssetName = FString::Printf(TEXT("BP_TowerSummonFX_%d"), Star);
+		}
+		else if (Event == ET10TowerFeedbackEvent::Downgrade)
+		{
+			AssetName = TEXT("BP_TowerDowngradeFX");
+		}
+		else if (Event == ET10TowerFeedbackEvent::Keep)
+		{
+			AssetName = TEXT("BP_TowerKeepFX");
+		}
+		return FString::Printf(TEXT("%s/%s.%s_C"), T10TowerFeedback::EffectFolder, *AssetName, *AssetName);
+	}
+}
+
+void UT10TowerFeedbackSubsystem::PrecacheLegendaryEffects(AActor& Host)
+{
+	constexpr ET10TowerFeedbackEvent Event = ET10TowerFeedbackEvent::Summon;
+	if (UObject* DesignedEffect = LoadOptionalAsset(GetEffectClassPath(Event, HighestStar)))
+	{
+		PreloadedLegendaryAssets.Add(DesignedEffect);
+		return;
+	}
+
+	if (UMaterialInterface* Material = AT10TowerFX::PrecacheGlow(Host))
+	{
+		PreloadedLegendaryAssets.Add(Material);
+	}
+	for (const FParticleEffect& Entry : GetParticleEffects(Event, HighestStar))
+	{
+		if (UObject* Asset = LoadOptionalAsset(Entry.Path))
+		{
+			PreloadedLegendaryAssets.Add(Asset);
+			if (UNiagaraSystem* Niagara = Cast<UNiagaraSystem>(Asset))
+			{
+#if WITH_EDITOR
+				Niagara->WaitForCompilationComplete(true, false);
+#endif
+				Niagara->PrecachePSOs();
+			}
+		}
 	}
 }
 
@@ -560,23 +608,13 @@ void UT10TowerFeedbackSubsystem::PlayFeedback(ET10TowerFeedbackEvent Event, ATow
 void UT10TowerFeedbackSubsystem::SpawnEffect(ET10TowerFeedbackEvent Event, ATowerBase* Tower, int32 Star)
 {
 	UWorld* World = GetWorld();
-	const bool bSummonEffect = Event == ET10TowerFeedbackEvent::Summon || Event == ET10TowerFeedbackEvent::Resummon;
 
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	const FTransform SpawnTransform(Tower->GetActorLocation());
 
 	// 디자이너가 만든 이펙트 액터가 있으면 우선 사용
-	FString AssetName = bSummonEffect ? FString::Printf(TEXT("BP_TowerSummonFX_%d"), Star) : FString(TEXT("BP_TowerPlaceFX"));
-	if (Event == ET10TowerFeedbackEvent::Downgrade)
-	{
-		AssetName = TEXT("BP_TowerDowngradeFX");
-	}
-	else if (Event == ET10TowerFeedbackEvent::Keep)
-	{
-		AssetName = TEXT("BP_TowerKeepFX");
-	}
-	const FString ClassPath = FString::Printf(TEXT("%s/%s.%s_C"), T10TowerFeedback::EffectFolder, *AssetName, *AssetName);
+	const FString ClassPath = GetEffectClassPath(Event, Star);
 
 	AActor* Effect = nullptr;
 	if (UClass* DesignedClass = Cast<UClass>(LoadOptionalAsset(ClassPath)))
