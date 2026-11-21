@@ -9,7 +9,6 @@
 class ATargetPoint;
 class UParticleSystem;
 class UParticleSystemComponent;
-class UPointLightComponent;
 
 
 UCLASS()
@@ -80,7 +79,6 @@ private:
 	struct FNightPlacementGlow
 	{
 		TWeakObjectPtr<ATargetPoint> PlacementPoint;
-		TWeakObjectPtr<UPointLightComponent> Light;
 		TWeakObjectPtr<UParticleSystemComponent> Fireflies;
 		float Amount = -1.0f;
 	};

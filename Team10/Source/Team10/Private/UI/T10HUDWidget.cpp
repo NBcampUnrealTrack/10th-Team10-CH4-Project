@@ -113,7 +113,11 @@ void UT10HUDWidget::NativeConstruct()
 		}
 	}
 
-	T10GameStateBase->OnPhaseChanged.AddDynamic(this, &UT10HUDWidget::OnPhaseChanged);
+	// Replace the legacy Blueprint result popups.
+	FScriptDelegate LegacyResultHandler;
+	LegacyResultHandler.BindUFunction(this, TEXT("OnPhaseChanged_Event"));
+	T10GameStateBase->OnPhaseChanged.Remove(LegacyResultHandler);
+	T10GameStateBase->OnPhaseChanged.AddUniqueDynamic(this, &UT10HUDWidget::OnPhaseChanged);
 	T10GameStateBase->OnWaveChanged.AddUniqueDynamic(this, &UT10HUDWidget::OnWaveChanged);
 	T10GameStateBase->OnBaseHPChanged.AddDynamic(this, &UT10HUDWidget::OnBaseHPChanged);
 	T10GameStateBase->OnManaChanged.AddDynamic(this, &UT10HUDWidget::OnManaChanged);
@@ -134,6 +138,10 @@ void UT10HUDWidget::NativeConstruct()
 	OnWaveChanged(T10GameStateBase->GetCurrentWave(), T10GameStateBase->GetMaxWave());
 	OnPausedChanged(T10GameStateBase->GetIsPaused());
 	OnHUDWeatherChanged(T10GameStateBase->GetTimeOfDay());
+	if (IsGameResultPhase(T10GameStateBase->GetPhase()))
+	{
+		ShowResultPanel(T10GameStateBase->GetPhase());
+	}
 }
 
 void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)
@@ -144,6 +152,10 @@ void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhas
 	if (SettingsPanel)
 	{
 		SettingsPanel->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (IsGameResultPhase(NewPhase))
+	{
+		ShowResultPanel(NewPhase);
 	}
 }
 

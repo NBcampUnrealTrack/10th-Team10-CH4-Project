@@ -1,6 +1,5 @@
 ﻿#include "GameMode/T10GameModeBase.h"
 #include "Components/LightComponent.h"
-#include "Components/PointLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
@@ -93,19 +92,6 @@ void AT10GameModeBase::AddNightPlacementLighting()
 		ATargetPoint* PlacementPoint = *It;
 		FNightPlacementGlow& Glow = NightPlacementGlows.AddDefaulted_GetRef();
 		Glow.PlacementPoint = PlacementPoint;
-		UPointLightComponent* Light = NewObject<UPointLightComponent>(VisualOwner);
-		VisualOwner->AddInstanceComponent(Light);
-		Light->SetupAttachment(PlacementPoint->GetRootComponent());
-		Light->SetMobility(EComponentMobility::Movable);
-		Light->SetRelativeLocation(FVector(0.0, 0.0, 70.0));
-		Light->SetIntensityUnits(ELightUnits::Candelas);
-		Light->SetIntensity(0.0f);
-		Light->SetAttenuationRadius(150.0f);
-		Light->SetLightColor(FLinearColor(0.75f, 0.85f, 1.0f), false);
-		Light->SetCastShadows(false);
-		Light->RegisterComponent();
-		Glow.Light = Light;
-
 		if (NightFireflyEffect)
 		{
 			UParticleSystemComponent* Fireflies = NewObject<UParticleSystemComponent>(VisualOwner);
@@ -173,10 +159,6 @@ void AT10GameModeBase::UpdateNightPlacementLighting()
 			continue;
 		}
 		const float Opacity = FMath::SmoothStep(0.0f, 1.0f, Glow.Amount);
-		if (UPointLightComponent* Light = Glow.Light.Get())
-		{
-			Light->SetIntensity(1.6f * Opacity);
-		}
 		if (UParticleSystemComponent* Fireflies = Glow.Fireflies.Get())
 		{
 			constexpr float FireflyScale = 0.55f;

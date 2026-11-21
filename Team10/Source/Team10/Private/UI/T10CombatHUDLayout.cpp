@@ -14,6 +14,7 @@
 #include "Components/NativeWidgetHost.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
+#include "Components/ProgressBar.h"
 #include "Components/ScaleBox.h"
 #include "Components/ScrollBox.h"
 #include "Components/SizeBox.h"
@@ -24,6 +25,10 @@
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameState/T10GameStateBase.h"
+#include "GameInstance/T10GameInstance.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
 #include "Rendering/SlateRenderer.h"
@@ -505,6 +510,125 @@ void UT10HUDWidget::ShowOwnedAugment(int32 Index)
 			Augment.DisplayName, Augment.Description));
 		OwnedAugmentDetail->SetVisibility(ESlateVisibility::HitTestInvisible);
 	}
+}
+
+void UT10HUDWidget::ShowResultPanel(ET10GamePhase Phase)
+{
+	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
+	const AT10GameStateBase* State = GetWorld()->GetGameState<AT10GameStateBase>();
+	APlayerController* Player = GetOwningPlayer();
+	if (ResultPanel || !Canvas || !State || !Player)
+	{
+		return;
+	}
+
+	UWidgetTree& Tree = *WidgetTree;
+	const int32 HP = State->GetBaseHP();
+	const bool bVictory = Phase == ET10GamePhase::Victory && HP > 0;
+	ResultPanel = Tree.ConstructWidget<UOverlay>();
+	UCanvasPanelSlot* CanvasSlot = Canvas->AddChildToCanvas(ResultPanel);
+	CanvasSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+	CanvasSlot->SetOffsets(FMargin(0.0f));
+	CanvasSlot->SetZOrder(100);
+
+	UBorder* Dimmer = Tree.ConstructWidget<UBorder>();
+	Dimmer->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.65f), 0.0f));
+	UOverlaySlot* DimmerSlot = ResultPanel->AddChildToOverlay(Dimmer);
+	DimmerSlot->SetHorizontalAlignment(HAlign_Fill);
+	DimmerSlot->SetVerticalAlignment(VAlign_Fill);
+
+	UVerticalBox* Content = Tree.ConstructWidget<UVerticalBox>();
+	Content->AddChildToVerticalBox(MakeLabel(Tree, bVictory ? LOCTEXT("ClearTitle", "스테이지 클리어")
+		: LOCTEXT("GameOverTitle", "게임 오버"), 42))->SetPadding(FMargin(0, 0, 0, bVictory ? 18.0f : 34.0f));
+
+	if (bVictory)
+	{
+		constexpr int32 StarMilestones[] = {0, 25, 50, 100};
+		UHorizontalBox* Rating = Tree.ConstructWidget<UHorizontalBox>();
+		UTexture2D* StarTexture = LoadObject<UTexture2D>(nullptr,
+			TEXT("/Game/Team10/UI/Asset_Icon/Icon_Resources_Star01_Gold.Icon_Resources_Star01_Gold"));
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			const bool bEarned = HP >= StarMilestones[Index + 1];
+			UWidget* Star = nullptr;
+			if (StarTexture)
+			{
+				UImage* Icon = Tree.ConstructWidget<UImage>();
+				Icon->SetBrushFromTexture(StarTexture);
+				Icon->SetColorAndOpacity(bEarned ? FLinearColor::White : FLinearColor(0.29f, 0.24f, 0.17f, 0.55f));
+				Star = Icon;
+			}
+			else
+			{
+				Star = MakeLabel(Tree, bEarned ? LOCTEXT("StarFilled", "★") : LOCTEXT("StarEmpty", "☆"), 42, PanelEdge);
+			}
+			UVerticalBox* Milestone = Tree.ConstructWidget<UVerticalBox>();
+			UVerticalBoxSlot* StarSlot = Milestone->AddChildToVerticalBox(Sized(Tree, Star, 62.0f, 62.0f));
+			StarSlot->SetHorizontalAlignment(HAlign_Center);
+			StarSlot->SetPadding(FMargin(0, 0, 0, 8));
+
+			UProgressBar* Segment = Tree.ConstructWidget<UProgressBar>();
+			FProgressBarStyle Style;
+			Style.SetBackgroundImage(FSlateRoundedBoxBrush(PanelColor, 5.0f, DividerColor, 1.0f));
+			Style.SetFillImage(FSlateRoundedBoxBrush(PanelEdge, 5.0f));
+			Segment->SetWidgetStyle(Style);
+			Segment->SetFillColorAndOpacity(FLinearColor::White);
+			const float Progress = static_cast<float>(HP - StarMilestones[Index]) /
+				(StarMilestones[Index + 1] - StarMilestones[Index]);
+			Segment->SetPercent(FMath::Clamp(Progress, 0.0f, 1.0f));
+			Milestone->AddChildToVerticalBox(Sized(Tree, Segment, 132.0f, 12.0f));
+			Rating->AddChildToHorizontalBox(Milestone)->SetPadding(FMargin(4, 0));
+		}
+		UVerticalBoxSlot* RatingSlot = Content->AddChildToVerticalBox(Rating);
+		RatingSlot->SetHorizontalAlignment(HAlign_Center);
+		RatingSlot->SetPadding(FMargin(0, 4, 0, 32));
+	}
+
+	UHorizontalBox* Buttons = Tree.ConstructWidget<UHorizontalBox>();
+	UButton* Menu = Tree.ConstructWidget<UButton>();
+	StyleButton(*Menu, FLinearColor(FColor::FromHex(TEXT("35291B"))), PanelEdge);
+	Menu->SetContent(MakeLabel(Tree, LOCTEXT("ResultMainMenu", "메인 화면"), 22));
+	Menu->OnClicked.AddDynamic(this, &UT10HUDWidget::HandleResultMainMenu);
+	Buttons->AddChildToHorizontalBox(Sized(Tree, Menu, 175.0f, 55.0f))->SetPadding(FMargin(0, 0, 12, 0));
+
+	UButton* Quit = Tree.ConstructWidget<UButton>();
+	StyleButton(*Quit, PanelColor, PanelEdge);
+	Quit->SetContent(MakeLabel(Tree, LOCTEXT("ResultQuit", "종료"), 22));
+	Quit->OnClicked.AddDynamic(this, &UT10HUDWidget::HandleResultQuit);
+	Buttons->AddChildToHorizontalBox(Sized(Tree, Quit, 175.0f, 55.0f));
+	Content->AddChildToVerticalBox(Buttons)->SetHorizontalAlignment(HAlign_Center);
+
+	UScaleBox* Fit = Tree.ConstructWidget<UScaleBox>();
+	Fit->SetStretch(EStretch::ScaleToFit);
+	Fit->SetStretchDirection(EStretchDirection::DownOnly);
+	UOverlay* CardBody = Tree.ConstructWidget<UOverlay>();
+	UOverlaySlot* ContentSlot = CardBody->AddChildToOverlay(Content);
+	ContentSlot->SetHorizontalAlignment(HAlign_Center);
+	ContentSlot->SetVerticalAlignment(VAlign_Center);
+	Fit->SetContent(Sized(Tree, Frame(Tree, CardBody, FMargin(36, 26, 36, 26)), 610.0f,
+		bVictory ? 365.0f : 270.0f));
+	UOverlaySlot* CardSlot = ResultPanel->AddChildToOverlay(Fit);
+	CardSlot->SetHorizontalAlignment(HAlign_Fill);
+	CardSlot->SetVerticalAlignment(VAlign_Fill);
+	CardSlot->SetPadding(FMargin(20));
+
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(Menu->TakeWidget());
+	Player->SetInputMode(InputMode);
+	Player->SetShowMouseCursor(true);
+}
+
+void UT10HUDWidget::HandleResultMainMenu()
+{
+	if (UT10GameInstance* GameInstance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+	{
+		GameInstance->ReturnToMainMenu();
+	}
+}
+
+void UT10HUDWidget::HandleResultQuit()
+{
+	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
 }
 
 #undef LOCTEXT_NAMESPACE

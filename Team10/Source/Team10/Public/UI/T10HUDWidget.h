@@ -105,6 +105,16 @@ private:
 	void ShowOwnedAugment(int32 Index);
 
 	void BuildCombatLayout();
+	void ShowResultPanel(ET10GamePhase Phase);
+
+	UFUNCTION()
+	void HandleResultMainMenu();
+
+	UFUNCTION()
+	void HandleResultQuit();
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UOverlay> ResultPanel;
 	void BuildStatusRail(UCanvasPanel& Canvas);
 	void RefreshOwnedAugments();
 	void SetPendingTowerIndicator(bool bOccupied);
