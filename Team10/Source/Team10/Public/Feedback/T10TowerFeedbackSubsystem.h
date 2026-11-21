@@ -37,6 +37,12 @@ namespace T10TowerFeedback
 	// VFX 팩 이펙트 전체 크기 배율 (칸별 크기에 곱함)
 	constexpr float ParticleScale = 2.0f;
 
+	// 처음 배치할 때 등급 소환 이펙트를 함께 보여 줄 최소 등급 (★1은 배치 먼지만)
+	constexpr int32 MinStarForPlaceSummonEffect = 2;
+
+	// 이펙트 생성을 멈춘 뒤 남은 입자가 사라질 시간, 이후 강제 제거
+	constexpr float ParticleFadeTime = 1.0f;
+
 	// Absorption FX(흡수 에너지)만 추가로 키움
 	constexpr float AbsorptionScale = 2.0f;
 
