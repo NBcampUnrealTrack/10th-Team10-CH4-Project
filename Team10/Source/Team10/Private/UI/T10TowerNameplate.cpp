@@ -1,4 +1,5 @@
 ﻿#include "../../TowerBase.h"
+#include "UI/T10UIFont.h"
 
 #include "Application/SlateApplicationBase.h"
 #include "Components/WidgetComponent.h"
@@ -71,7 +72,7 @@ void ATowerBase::ShowNameplate()
     TowerNameplate->SetSlateWidget(
         SNew(STextBlock)
         .Text(Style->Name)
-        .Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 14))
+        .Font(T10UIFont::Make(14))
         .ColorAndOpacity(FSlateColor(Style->Color))
         .ShadowOffset(FVector2D(1.0, 1.0))
         .ShadowColorAndOpacity(FLinearColor::Black)

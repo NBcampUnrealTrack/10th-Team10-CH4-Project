@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
@@ -6,6 +6,7 @@
 #include "T10GameInstance.generated.h"
 
 class SWidget;
+class UT10StageProgressSave;
 class UGameViewportClient;
 class UTexture2D;
 struct FSlateBrush;
@@ -42,7 +43,11 @@ public:
 	void MarkStageCleared(FName StageId);
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Stage")
-	bool IsStageCleared(FName StageId) const { return ClearedStageIds.Contains(StageId); }
+	bool IsStageCleared(FName StageId) const { return GetStageStars(StageId) != INDEX_NONE; }
+
+	void RecordStageResult(FName StageId, int32 Stars);
+	int32 GetStageStars(FName StageId) const;
+	static int32 CalculateStageStars(int32 BaseHP);
 
 private:
 	enum class EScreenTransition : uint8
@@ -88,9 +93,8 @@ private:
 	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
 	FName SelectedLevelName = NAME_None;
 
-	// TSet => 중복 허용 x -> 같은 스테이지를 여러 번 클리어해도 하나의 Level Name만 저장됨
-	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
-	TSet<FName> ClearedStageIds;
+	UPROPERTY(Transient)
+	TObjectPtr<UT10StageProgressSave> StageProgress;
 
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Config")
 	FName MainMenuLevelName = NAME_None;

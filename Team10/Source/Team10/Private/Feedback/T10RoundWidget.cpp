@@ -1,4 +1,5 @@
 ﻿#include "Feedback/T10RoundWidget.h"
+#include "UI/T10UIFont.h"
 #include "GameState/T10GameStateBase.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -143,6 +144,6 @@ UTextBlock* UT10RoundWidget::CreateText(int32 FontSize, const FLinearColor& Colo
 	FSlateFontInfo Font = Text->GetFont();
 	Font.Size = FontSize;
 	Font.TypefaceFontName = TEXT("Bold");
-	Text->SetFont(Font);
+	Text->SetFont(T10UIFont::Apply(Font));
 	return Text;
 }

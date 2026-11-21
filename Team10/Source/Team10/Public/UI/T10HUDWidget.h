@@ -106,6 +106,11 @@ private:
 
 	void BuildCombatLayout();
 	void ShowResultPanel(ET10GamePhase Phase);
+	bool bResultLeaving = false;
+	void FadeResultToBlack(TFunction<void()> OnFinished);
+
+	UFUNCTION()
+	void HandleResultRetry();
 
 	UFUNCTION()
 	void HandleResultMainMenu();
@@ -115,6 +120,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<class UOverlay> ResultPanel;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> ResultVictoryArt;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> ResultDefeatArt;
 	void BuildStatusRail(UCanvasPanel& Canvas);
 	void RefreshOwnedAugments();
 	void SetPendingTowerIndicator(bool bOccupied);

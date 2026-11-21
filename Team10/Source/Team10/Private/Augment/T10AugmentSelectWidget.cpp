@@ -1,4 +1,5 @@
 ﻿#include "Augment/T10AugmentSelectWidget.h"
+#include "UI/T10UIFont.h"
 #include "Augment/T10AugmentSubsystem.h"
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateColorBrush.h"
@@ -16,6 +17,7 @@
 void UT10AugmentSelectWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
+	T10UIFont::ApplyToWidgetTree(WidgetTree);
 
 	// WBP로 디자인한 경우에는 그 레이아웃을 그대로 사용
 	if (!WidgetTree)
@@ -205,7 +207,7 @@ UTextBlock* UT10AugmentSelectWidget::CreateText(const FText& InText, int32 FontS
 
 	FSlateFontInfo Font = TextBlock->GetFont();
 	Font.Size = FontSize;
-	TextBlock->SetFont(Font);
+	TextBlock->SetFont(T10UIFont::Apply(Font));
 
 	return TextBlock;
 }

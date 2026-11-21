@@ -1,4 +1,5 @@
 ﻿#include "Feedback/T10SummonFlashWidget.h"
+#include "UI/T10UIFont.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Image.h"
 #include "Components/Overlay.h"
@@ -38,7 +39,7 @@ void UT10SummonFlashWidget::NativeOnInitialized()
 	Font.OutlineSettings.OutlineSize = 2;
 	Font.OutlineSettings.OutlineColor = FLinearColor::Black;
 	Font.TypefaceFontName = TEXT("Bold");
-	StarText->SetFont(Font);
+	StarText->SetFont(T10UIFont::Apply(Font));
 
 	// 원들은 위젯 전체를 채워야 가운데에 제 크기로 그려짐 (기본값은 왼쪽 위 정렬)
 	TArray<UImage*> Circles = { Backdrop, Glow, Core };

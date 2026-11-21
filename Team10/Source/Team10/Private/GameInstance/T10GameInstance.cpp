@@ -1,4 +1,5 @@
-﻿#include "GameInstance/T10GameInstance.h"
+#include "GameInstance/T10GameInstance.h"
+#include "GameInstance/T10StageProgressSave.h"
 
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -22,10 +23,18 @@
 
 namespace
 {
+	constexpr TCHAR StageProgressSlot[] = TEXT("T10StageProgress");
 	constexpr float FadeDuration = 0.4f;
 	constexpr float LoadingPreviewDuration = 0.25f;
 	constexpr int32 TransitionZOrder = 10000;
 	constexpr int32 RequiredShaderIdleFrames = 2;
+
+	FName GetProgressStageId(FName StageId)
+	{
+		static const FName DirectEntryStageOne(TEXT("Stage01"));
+		static const FName MenuStageOne(TEXT("Stage1"));
+		return StageId == DirectEntryStageOne ? MenuStageOne : StageId;
+	}
 
 	bool HasPendingShaderWork()
 	{
@@ -50,6 +59,14 @@ UT10GameInstance::UT10GameInstance()
 void UT10GameInstance::Init()
 {
 	Super::Init();
+	if (UGameplayStatics::DoesSaveGameExist(StageProgressSlot, 0))
+	{
+		StageProgress = Cast<UT10StageProgressSave>(UGameplayStatics::LoadGameFromSlot(StageProgressSlot, 0));
+	}
+	if (!StageProgress)
+	{
+		StageProgress = NewObject<UT10StageProgressSave>(this);
+	}
 	FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UT10GameInstance::HandleMapLoaded);
 	if (GEngine)
 	{
@@ -359,8 +376,30 @@ void UT10GameInstance::ReturnToMainMenu()
 
 void UT10GameInstance::MarkStageCleared(FName StageId)
 {
-	if (!StageId.IsNone())
+	RecordStageResult(StageId, 0);
+}
+
+int32 UT10GameInstance::CalculateStageStars(int32 BaseHP)
+{
+	return (BaseHP >= 25) + (BaseHP >= 50) + (BaseHP >= 100);
+}
+
+int32 UT10GameInstance::GetStageStars(FName StageId) const
+{
+	const int32* Stars = StageProgress ? StageProgress->BestStars.Find(GetProgressStageId(StageId)) : nullptr;
+	return Stars ? *Stars : INDEX_NONE;
+}
+
+void UT10GameInstance::RecordStageResult(FName StageId, int32 Stars)
+{
+	if (!StageProgress || StageId.IsNone() || Stars <= GetStageStars(StageId))
 	{
-		ClearedStageIds.Add(StageId);
+		return;
+	}
+
+	StageProgress->BestStars.Add(GetProgressStageId(StageId), FMath::Clamp(Stars, 0, 3));
+	if (!UGameplayStatics::SaveGameToSlot(StageProgress, StageProgressSlot, 0))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Could not save stage progress"));
 	}
 }

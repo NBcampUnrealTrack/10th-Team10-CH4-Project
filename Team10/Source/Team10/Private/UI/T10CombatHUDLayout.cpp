@@ -1,8 +1,10 @@
 #include "UI/T10HUDWidget.h"
+#include "UI/T10UIFont.h"
 
 #include "Augment/T10AugmentSubsystem.h"
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
+#include "Brushes/SlateColorBrush.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/ButtonSlot.h"
@@ -22,6 +24,7 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Components/WidgetSwitcher.h"
+#include "Containers/Ticker.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameState/T10GameStateBase.h"
@@ -132,7 +135,7 @@ namespace
 	{
 		UTextBlock* Label = Tree.ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name);
 		Label->SetText(Text);
-		Label->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), Size));
+		Label->SetFont(T10UIFont::Make(Size));
 		Label->SetColorAndOpacity(FSlateColor(Color));
 		Label->SetJustification(ETextJustify::Center);
 		Label->SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -174,7 +177,7 @@ namespace
 		UOverlaySlot* TextSlot = Overlay->AddChildToOverlay(Content);
 		TextSlot->SetHorizontalAlignment(HAlign_Center);
 		TextSlot->SetVerticalAlignment(VAlign_Center);
-		TextSlot->SetPadding(FMargin(0, 0, RightContentInset, 0));
+		TextSlot->SetPadding(FMargin(FMath::Max(-RightContentInset, 0.0f), 0, FMath::Max(RightContentInset, 0.0f), 0));
 		UCanvasPanelSlot* PanelSlot = Board.AddChildToCanvas(Sized(Tree, Overlay, Size.X, Size.Y));
 		PanelSlot->SetPosition(Position);
 		PanelSlot->SetAutoSize(true);
@@ -246,32 +249,32 @@ void UT10HUDWidget::BuildCombatLayout()
 	BuildStatusRail(*Canvas);
 	UCanvasPanel* StatsBoard = Tree.ConstructWidget<UCanvasPanel>();
 	UHorizontalBox* HealthRow = Tree.ConstructWidget<UHorizontalBox>();
-	AddCell(*HealthRow, MakeLabel(Tree, LOCTEXT("Heart", "♥"), 31,
+	AddCell(*HealthRow, MakeLabel(Tree, LOCTEXT("Heart", "♥"), 26,
 		FLinearColor(FColor::FromHex(TEXT("D94136"))), TEXT("HUD_HeartIcon")));
 	AddCell(*HealthRow, MakeLabel(Tree, LOCTEXT("Health", "체력"), TopTextSize(24)), 10);
 	HealthLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(31), TextColor, TEXT("HUD_HealthValue"));
 	AddCell(*HealthRow, HealthLabel, 16);
 	// The central wave plate covers the right edge of the health plate.
-	AddStatPlate(Tree, *StatsBoard, HealthRow, FVector2D(0, 17), FVector2D(382, 68), 0, 48.0f);
+	AddStatPlate(Tree, *StatsBoard, HealthRow, FVector2D(0, 15), FVector2D(415, 76), 0, 55.0f);
 
 	UHorizontalBox* RoundRow = Tree.ConstructWidget<UHorizontalBox>();
 	AddCell(*RoundRow, MakeLabel(Tree, LOCTEXT("Wave", "웨이브"), TopTextSize(29)));
 	RoundLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(36), TextColor, TEXT("HUD_RoundValue"));
 	AddCell(*RoundRow, RoundLabel, 16);
-	AddStatPlate(Tree, *StatsBoard, RoundRow, FVector2D(280, 5), FVector2D(380, 80), 2);
+	AddStatPlate(Tree, *StatsBoard, RoundRow, FVector2D(342, 5), FVector2D(356, 86), 2);
 
 	UHorizontalBox* ManaHeading = Tree.ConstructWidget<UHorizontalBox>();
-	AddCell(*ManaHeading, MakeLabel(Tree, LOCTEXT("ManaGem", "◆"), 29, ManaBlue));
+	AddCell(*ManaHeading, MakeLabel(Tree, LOCTEXT("ManaGem", "◆"), 24, ManaBlue));
 	ManaLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(28), TextColor, TEXT("HUD_ManaValue"));
 	AddCell(*ManaHeading, ManaLabel, 10);
-	AddStatPlate(Tree, *StatsBoard, ManaHeading, FVector2D(558, 17), FVector2D(382, 68), 0);
+	AddStatPlate(Tree, *StatsBoard, ManaHeading, FVector2D(625, 15), FVector2D(415, 76), 0, -55.0f);
 
 	UHorizontalBox* EnemyRow = Tree.ConstructWidget<UHorizontalBox>();
 	AddCell(*EnemyRow, MakeLabel(Tree, LOCTEXT("Enemies", "남은 몬스터"), TopTextSize(24)));
 	EnemyCountLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(29), TextColor, TEXT("HUD_EnemyValue"));
 	AddCell(*EnemyRow, EnemyCountLabel, 15);
-	AddStatPlate(Tree, *StatsBoard, EnemyRow, FVector2D(292, 82), FVector2D(356, 56), 1);
-	Dock(*Canvas, Sized(Tree, StatsBoard, 940, 138), FVector2D(0.5, 0), FVector2D::ZeroVector, TopHUDScale);
+	AddStatPlate(Tree, *StatsBoard, EnemyRow, FVector2D(338, 88), FVector2D(364, 60), 1);
+	Dock(*Canvas, Sized(Tree, StatsBoard, 1040, 148), FVector2D(0.5, 0), FVector2D::ZeroVector, TopHUDScale);
 
 	UHorizontalBox* Controls = Tree.ConstructWidget<UHorizontalBox>();
 	Pause->RemoveFromParent();
@@ -492,7 +495,7 @@ void UT10HUDWidget::RefreshOwnedAugments()
 			}))
 			[
 				SNew(STextBlock).Text(Owned[Index].DisplayName).ColorAndOpacity(TextColor)
-					.Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 20)).AutoWrapText(true)
+					.Font(T10UIFont::Make(20)).AutoWrapText(true)
 			]);
 		OwnedAugmentList->AddChildToVerticalBox(Entry)->SetPadding(FMargin(0, 0, 0, 5));
 	}
@@ -532,24 +535,31 @@ void UT10HUDWidget::ShowResultPanel(ET10GamePhase Phase)
 	CanvasSlot->SetZOrder(100);
 
 	UBorder* Dimmer = Tree.ConstructWidget<UBorder>();
-	Dimmer->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.65f), 0.0f));
+	Dimmer->SetBrush(FSlateRoundedBoxBrush(bVictory ? FLinearColor(FColor::FromHex(TEXT("221B18"))) : FLinearColor(FColor::FromHex(TEXT("191821"))), 0.0f));
 	UOverlaySlot* DimmerSlot = ResultPanel->AddChildToOverlay(Dimmer);
 	DimmerSlot->SetHorizontalAlignment(HAlign_Fill);
 	DimmerSlot->SetVerticalAlignment(VAlign_Fill);
 
 	UVerticalBox* Content = Tree.ConstructWidget<UVerticalBox>();
-	Content->AddChildToVerticalBox(MakeLabel(Tree, bVictory ? LOCTEXT("ClearTitle", "스테이지 클리어")
-		: LOCTEXT("GameOverTitle", "게임 오버"), 42))->SetPadding(FMargin(0, 0, 0, bVictory ? 18.0f : 34.0f));
+	Content->AddChildToVerticalBox(MakeLabel(Tree, bVictory ? LOCTEXT("ClearTitle", "Stage Clear")
+		: LOCTEXT("GameOverTitle", "Game Over.."), 71))->SetPadding(FMargin(0, 0, 0, bVictory ? 18.0f : 34.0f));
 
 	if (bVictory)
 	{
 		constexpr int32 StarMilestones[] = {0, 25, 50, 100};
-		UHorizontalBox* Rating = Tree.ConstructWidget<UHorizontalBox>();
+		const FLinearColor HeartColor(FColor::FromHex(TEXT("D94156")));
+		const FLinearColor BarColor(FColor::FromHex(TEXT("B73148")));
+		const FLinearColor BarTrack(FColor::FromHex(TEXT("49242A")));
+		const int32 EarnedStars = UT10GameInstance::CalculateStageStars(HP);
+		UHorizontalBox* Stars = Tree.ConstructWidget<UHorizontalBox>();
+		UHorizontalBox* ProgressRow = Tree.ConstructWidget<UHorizontalBox>();
+		AddCell(*ProgressRow, MakeLabel(Tree, LOCTEXT("ResultHeart", "♥"), 31, HeartColor));
 		UTexture2D* StarTexture = LoadObject<UTexture2D>(nullptr,
 			TEXT("/Game/Team10/UI/Asset_Icon/Icon_Resources_Star01_Gold.Icon_Resources_Star01_Gold"));
+
 		for (int32 Index = 0; Index < 3; ++Index)
 		{
-			const bool bEarned = HP >= StarMilestones[Index + 1];
+			const bool bEarned = Index < EarnedStars;
 			UWidget* Star = nullptr;
 			if (StarTexture)
 			{
@@ -562,73 +572,178 @@ void UT10HUDWidget::ShowResultPanel(ET10GamePhase Phase)
 			{
 				Star = MakeLabel(Tree, bEarned ? LOCTEXT("StarFilled", "★") : LOCTEXT("StarEmpty", "☆"), 42, PanelEdge);
 			}
+			Stars->AddChildToHorizontalBox(Sized(Tree, Star, 100.0f, 100.0f))->SetPadding(FMargin(17, 0));
+
 			UVerticalBox* Milestone = Tree.ConstructWidget<UVerticalBox>();
-			UVerticalBoxSlot* StarSlot = Milestone->AddChildToVerticalBox(Sized(Tree, Star, 62.0f, 62.0f));
-			StarSlot->SetHorizontalAlignment(HAlign_Center);
-			StarSlot->SetPadding(FMargin(0, 0, 0, 8));
 
 			UProgressBar* Segment = Tree.ConstructWidget<UProgressBar>();
 			FProgressBarStyle Style;
-			Style.SetBackgroundImage(FSlateRoundedBoxBrush(PanelColor, 5.0f, DividerColor, 1.0f));
-			Style.SetFillImage(FSlateRoundedBoxBrush(PanelEdge, 5.0f));
+			Style.SetBackgroundImage(FSlateRoundedBoxBrush(BarTrack, 4.0f));
+			Style.SetFillImage(FSlateRoundedBoxBrush(BarColor, 4.0f));
 			Segment->SetWidgetStyle(Style);
 			Segment->SetFillColorAndOpacity(FLinearColor::White);
 			const float Progress = static_cast<float>(HP - StarMilestones[Index]) /
 				(StarMilestones[Index + 1] - StarMilestones[Index]);
 			Segment->SetPercent(FMath::Clamp(Progress, 0.0f, 1.0f));
-			Milestone->AddChildToVerticalBox(Sized(Tree, Segment, 132.0f, 12.0f));
-			Rating->AddChildToHorizontalBox(Milestone)->SetPadding(FMargin(4, 0));
+			Milestone->AddChildToVerticalBox(Sized(Tree, Segment, 150.0f, 12.0f));
+			AddCell(*ProgressRow, Milestone, 9.0f);
 		}
-		UVerticalBoxSlot* RatingSlot = Content->AddChildToVerticalBox(Rating);
-		RatingSlot->SetHorizontalAlignment(HAlign_Center);
-		RatingSlot->SetPadding(FMargin(0, 4, 0, 32));
+
+		UVerticalBoxSlot* StarRow = Content->AddChildToVerticalBox(Stars);
+		StarRow->SetHorizontalAlignment(HAlign_Center);
+		StarRow->SetPadding(FMargin(0, 0, 0, 12));
+		UVerticalBoxSlot* BarRow = Content->AddChildToVerticalBox(ProgressRow);
+		BarRow->SetHorizontalAlignment(HAlign_Center);
+		BarRow->SetPadding(FMargin(0, 0, 0, 23));
 	}
 
 	UHorizontalBox* Buttons = Tree.ConstructWidget<UHorizontalBox>();
+	UButton* RetryResult = Tree.ConstructWidget<UButton>();
+	StyleButton(*RetryResult, FLinearColor(FColor::FromHex(TEXT("35291B"))), PanelEdge);
+	RetryResult->SetContent(MakeLabel(Tree, LOCTEXT("ResultRetry", "다시하기"), 22));
+	RetryResult->OnClicked.AddDynamic(this, &UT10HUDWidget::HandleResultRetry);
+	Buttons->AddChildToHorizontalBox(Sized(Tree, RetryResult, 160.0f, 62.0f))->SetPadding(FMargin(0, 0, 12, 0));
+
 	UButton* Menu = Tree.ConstructWidget<UButton>();
 	StyleButton(*Menu, FLinearColor(FColor::FromHex(TEXT("35291B"))), PanelEdge);
 	Menu->SetContent(MakeLabel(Tree, LOCTEXT("ResultMainMenu", "메인 화면"), 22));
 	Menu->OnClicked.AddDynamic(this, &UT10HUDWidget::HandleResultMainMenu);
-	Buttons->AddChildToHorizontalBox(Sized(Tree, Menu, 175.0f, 55.0f))->SetPadding(FMargin(0, 0, 12, 0));
+	Buttons->AddChildToHorizontalBox(Sized(Tree, Menu, 160.0f, 62.0f))->SetPadding(FMargin(0, 0, 12, 0));
 
 	UButton* Quit = Tree.ConstructWidget<UButton>();
 	StyleButton(*Quit, PanelColor, PanelEdge);
 	Quit->SetContent(MakeLabel(Tree, LOCTEXT("ResultQuit", "종료"), 22));
 	Quit->OnClicked.AddDynamic(this, &UT10HUDWidget::HandleResultQuit);
-	Buttons->AddChildToHorizontalBox(Sized(Tree, Quit, 175.0f, 55.0f));
+	Buttons->AddChildToHorizontalBox(Sized(Tree, Quit, 160.0f, 62.0f));
 	Content->AddChildToVerticalBox(Buttons)->SetHorizontalAlignment(HAlign_Center);
 
 	UScaleBox* Fit = Tree.ConstructWidget<UScaleBox>();
 	Fit->SetStretch(EStretch::ScaleToFit);
-	Fit->SetStretchDirection(EStretchDirection::DownOnly);
 	UOverlay* CardBody = Tree.ConstructWidget<UOverlay>();
 	UOverlaySlot* ContentSlot = CardBody->AddChildToOverlay(Content);
 	ContentSlot->SetHorizontalAlignment(HAlign_Center);
 	ContentSlot->SetVerticalAlignment(VAlign_Center);
-	Fit->SetContent(Sized(Tree, Frame(Tree, CardBody, FMargin(36, 26, 36, 26)), 610.0f,
-		bVictory ? 365.0f : 270.0f));
+	UHorizontalBox* ResultComposition = Tree.ConstructWidget<UHorizontalBox>();
+	ResultComposition->AddChildToHorizontalBox(Sized(Tree, CardBody, 640.0f, 720.0f))
+		->SetVerticalAlignment(VAlign_Center);
+	if (UTexture2D* Art = bVictory ? ResultVictoryArt.Get() : ResultDefeatArt.Get())
+	{
+		UImage* Portrait = Tree.ConstructWidget<UImage>();
+		Portrait->SetBrushFromTexture(Art, true);
+		Portrait->SetVisibility(ESlateVisibility::HitTestInvisible);
+		UScaleBox* PortraitFit = Tree.ConstructWidget<UScaleBox>();
+		PortraitFit->SetStretch(EStretch::ScaleToFit);
+		PortraitFit->SetContent(Portrait);
+		UHorizontalBoxSlot* PortraitSlot = ResultComposition->AddChildToHorizontalBox(
+			Sized(Tree, PortraitFit, 535.0f, 680.0f));
+		PortraitSlot->SetVerticalAlignment(VAlign_Center);
+		PortraitSlot->SetPadding(FMargin(0, 0, 18, 0));
+	}
+	Fit->SetContent(ResultComposition);
 	UOverlaySlot* CardSlot = ResultPanel->AddChildToOverlay(Fit);
 	CardSlot->SetHorizontalAlignment(HAlign_Fill);
 	CardSlot->SetVerticalAlignment(VAlign_Fill);
 	CardSlot->SetPadding(FMargin(20));
 
-	FInputModeUIOnly InputMode;
-	InputMode.SetWidgetToFocus(Menu->TakeWidget());
-	Player->SetInputMode(InputMode);
-	Player->SetShowMouseCursor(true);
+	ResultPanel->SetVisibility(ESlateVisibility::Collapsed);
+	const auto Reveal = [HUD = TWeakObjectPtr<UT10HUDWidget>(this),
+		Button = TWeakObjectPtr<UButton>(RetryResult)]()
+	{
+		if (UT10HUDWidget* Widget = HUD.Get(); Widget && Widget->ResultPanel)
+		{
+			Widget->ResultPanel->SetVisibility(ESlateVisibility::Visible);
+			if (APlayerController* PC = Widget->GetOwningPlayer(); PC && Button.IsValid())
+			{
+				FInputModeUIOnly InputMode;
+				InputMode.SetWidgetToFocus(Button->TakeWidget());
+				PC->SetInputMode(InputMode);
+				PC->SetShowMouseCursor(true);
+			}
+		}
+	};
+	if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+	{
+		Instance->FadeBetweenMenus(Reveal);
+	}
+	else
+	{
+		Reveal();
+	}
+}
+
+void UT10HUDWidget::FadeResultToBlack(TFunction<void()> OnFinished)
+{
+	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
+	if (!Canvas || !ResultPanel || bResultLeaving || ResultPanel->GetVisibility() != ESlateVisibility::Visible)
+	{
+		return;
+	}
+
+	bResultLeaving = true;
+	UBorder* Black = WidgetTree->ConstructWidget<UBorder>();
+	Black->SetBrush(FSlateColorBrush(FLinearColor::Black));
+	Black->SetRenderOpacity(0.0f);
+	UCanvasPanelSlot* FadeSlot = Canvas->AddChildToCanvas(Black);
+	FadeSlot->SetAnchors(FAnchors(0, 0, 1, 1));
+	FadeSlot->SetOffsets(FMargin(0));
+	FadeSlot->SetZOrder(1000);
+
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+		[Overlay = TWeakObjectPtr<UBorder>(Black), Elapsed = 0.0f,
+			OnFinished = MoveTemp(OnFinished)](float Delta) mutable
+		{
+			if (!Overlay.IsValid())
+			{
+				return false;
+			}
+			if (Elapsed >= 0.4f)
+			{
+				OnFinished();
+				return false;
+			}
+			Elapsed += Delta;
+			Overlay->SetRenderOpacity(FMath::Clamp(Elapsed / 0.4f, 0.0f, 1.0f));
+			return true;
+		}));
+}
+
+void UT10HUDWidget::HandleResultRetry()
+{
+	const TWeakObjectPtr<UT10HUDWidget> HUD(this);
+	FadeResultToBlack([HUD]()
+	{
+		if (UT10HUDWidget* Widget = HUD.Get())
+		{
+			Widget->OnClickedRetryButton();
+		}
+	});
 }
 
 void UT10HUDWidget::HandleResultMainMenu()
 {
 	if (UT10GameInstance* GameInstance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
 	{
-		GameInstance->ReturnToMainMenu();
+		const TWeakObjectPtr<UT10GameInstance> Instance(GameInstance);
+		FadeResultToBlack([Instance]()
+		{
+			if (UT10GameInstance* Game = Instance.Get())
+			{
+				Game->ReturnToMainMenu();
+			}
+		});
 	}
 }
 
 void UT10HUDWidget::HandleResultQuit()
 {
-	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
+	const TWeakObjectPtr<UT10HUDWidget> HUD(this);
+	FadeResultToBlack([HUD]()
+	{
+		if (UT10HUDWidget* Widget = HUD.Get())
+		{
+			UKismetSystemLibrary::QuitGame(Widget, Widget->GetOwningPlayer(), EQuitPreference::Quit, false);
+		}
+	});
 }
 
 #undef LOCTEXT_NAMESPACE

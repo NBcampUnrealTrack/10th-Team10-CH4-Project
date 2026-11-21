@@ -1,4 +1,5 @@
 #include "Augment/T10AugmentPanelWidget.h"
+#include "UI/T10UIFont.h"
 #include "Augment/T10AugmentSubsystem.h"
 #include "GameState/T10GameStateBase.h"
 #include "Components/Image.h"
@@ -7,6 +8,7 @@
 void UT10AugmentPanelWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	T10UIFont::ApplyToWidgetTree(WidgetTree);
 
 	if (UT10AugmentSubsystem* Augments = GetWorld()->GetSubsystem<UT10AugmentSubsystem>())
 	{

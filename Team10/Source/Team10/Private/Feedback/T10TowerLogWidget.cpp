@@ -1,4 +1,5 @@
 ﻿#include "Feedback/T10TowerLogWidget.h"
+#include "UI/T10UIFont.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Spacer.h"
@@ -70,7 +71,7 @@ void UT10TowerLogWidget::AddLog(const FText& Message, FLinearColor Color)
 	FSlateFontInfo Font = Text->GetFont();
 	Font.Size = 18;
 	Font.TypefaceFontName = TEXT("Bold");
-	Text->SetFont(Font);
+	Text->SetFont(T10UIFont::Apply(Font));
 	Border->SetContent(Text);
 
 	UVerticalBoxSlot* EntrySlot = LogBox->AddChildToVerticalBox(Border);

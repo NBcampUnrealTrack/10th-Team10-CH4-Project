@@ -1,4 +1,4 @@
-﻿#include "GameMode/T10GameModeBase.h"
+#include "GameMode/T10GameModeBase.h"
 #include "Components/LightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/DirectionalLight.h"
@@ -556,7 +556,8 @@ void AT10GameModeBase::HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase 
 	{
 		if (UT10GameInstance* GI = GetGameInstance<UT10GameInstance>())
 		{
-			GI->MarkStageCleared(CurrentStageId);
+			GI->RecordStageResult(CurrentStageId,
+				UT10GameInstance::CalculateStageStars(GetGameState<AT10GameStateBase>()->GetBaseHP()));
 		}
 	}
 

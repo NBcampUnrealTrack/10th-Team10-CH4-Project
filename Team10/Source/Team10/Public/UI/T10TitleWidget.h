@@ -6,6 +6,8 @@
 
 class UUserWidget;
 class UButton;
+class UTexture2D;
+class UVerticalBox;
 
 UCLASS()
 class TEAM10_API UT10TitleWidget : public UUserWidget
@@ -13,6 +15,8 @@ class TEAM10_API UT10TitleWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
+	UT10TitleWidget(const FObjectInitializer& ObjectInitializer);
+
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> Start;
 
@@ -33,4 +37,17 @@ public:
 
 protected:
 	virtual void NativeOnInitialized() override;
+
+private:
+	UFUNCTION()
+	void ToggleDisplayMode();
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> BackgroundArt;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> TitleMenu;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> OptionsMenu;
 };

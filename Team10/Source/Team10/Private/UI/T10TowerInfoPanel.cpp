@@ -1,4 +1,5 @@
 ﻿#include "UI/T10HUDWidget.h"
+#include "UI/T10UIFont.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
@@ -75,7 +76,7 @@ namespace
 			.VAlign(VAlign_Center)
 			[
 				SNew(STextBlock).Text(MoveTemp(Value))
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 13)).ColorAndOpacity(Cream)
+					.Font(T10UIFont::Make(13)).ColorAndOpacity(Cream)
 			];
 	}
 
@@ -84,7 +85,7 @@ namespace
 	{
 		TSharedRef<SWidget> Content = Texture
 			? StaticCastSharedRef<SWidget>(MakePanelArtwork(Texture, FVector2D(0.067, 0.226), FVector2D(0.933, 0.781)))
-			: StaticCastSharedRef<SWidget>(SNew(STextBlock).Text(Label).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)));
+			: StaticCastSharedRef<SWidget>(SNew(STextBlock).Text(Label).Font(T10UIFont::Make(14)));
 
 		return SNew(SButton)
 			.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
@@ -109,6 +110,13 @@ namespace
 UT10HUDWidget::UT10HUDWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Victory(
+		TEXT("/Game/Team10/UI/CodexMenu/T_CodexMageVictory.T_CodexMageVictory"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Defeat(
+		TEXT("/Game/Team10/UI/CodexMenu/T_CodexMageDefeat.T_CodexMageDefeat"));
+	ResultVictoryArt = Victory.Object;
+	ResultDefeatArt = Defeat.Object;
+
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Sell(
 		TEXT("/Game/Team10/UI/TowerPanel/T_DarkTowerSell.T_DarkTowerSell"));
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Resummon(
