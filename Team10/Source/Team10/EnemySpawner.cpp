@@ -210,6 +210,16 @@ void AEnemySpawner::StartWave(int32 WaveNumber)
         CurrentWaveNumber
     );
 
+    if (AT10GameModeBase* GM = GetT10GameMode())
+    {
+        int64 ScheduledCount = 0;
+        for (const FEnemySpawnGroup& Group : Waves[CurrentWaveIndex].SpawnGroups)
+        {
+            ScheduledCount += Group.Count;
+        }
+        GM->NotifyWaveEnemiesScheduled(ScheduledCount);
+    }
+
     OnWaveStarted(CurrentWaveNumber);
 
     if (!bStopped)
@@ -336,7 +346,7 @@ void AEnemySpawner::SpawnNextEnemy()
 
     // BeginPlay 전에 경로와 제거 이벤트를 설정
     NewEnemy->SetPath(Path.Get());
-    RegisterEnemy(NewEnemy);
+    TrackEnemy(NewEnemy);
 
     ++SpawnedCountInGroup;
 
@@ -367,12 +377,23 @@ void AEnemySpawner::SpawnNextEnemy()
 
 void AEnemySpawner::RegisterEnemy(AEnemy* Enemy)
 {
+    if (TrackEnemy(Enemy))
+    {
+        if (AT10GameModeBase* GM = GetT10GameMode())
+        {
+            GM->NotifyEnemySpawned();
+        }
+    }
+}
+
+bool AEnemySpawner::TrackEnemy(AEnemy* Enemy)
+{
     if (bStopped ||
         !Waves.IsValidIndex(CurrentWaveIndex) ||
         bWaitingForNextWave ||
         !IsValid(Enemy))
     {
-        return;
+        return false;
     }
 
     const TWeakObjectPtr<AEnemy> EnemyKey(Enemy);
@@ -380,21 +401,17 @@ void AEnemySpawner::RegisterEnemy(AEnemy* Enemy)
     // 같은 적을 중복 등록하지 않음
     if (ActiveEnemies.Contains(EnemyKey))
     {
-        return;
+        return false;
     }
 
     ActiveEnemies.Add(EnemyKey);
     AliveEnemyCount = ActiveEnemies.Num();
 
-    if (AT10GameModeBase* GM = GetT10GameMode())
-    {
-        GM->NotifyEnemySpawned();
-    }
-
     Enemy->OnDestroyed.AddUniqueDynamic(
         this,
         &AEnemySpawner::HandleEnemyDestroyed
     );
+    return true;
 }
 
 void AEnemySpawner::HandleEnemyDestroyed(AActor* DestroyedActor)

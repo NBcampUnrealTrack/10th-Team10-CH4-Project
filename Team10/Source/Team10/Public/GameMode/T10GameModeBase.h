@@ -42,6 +42,7 @@ public:
 	// 적/스포너 호출
 	UFUNCTION(BlueprintCallable, Category = "T10|Enemy")
 	void NotifyEnemySpawned();
+	void NotifyWaveEnemiesScheduled(int64 Count);
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Enemy")
 	void NotifySpawnFinished();

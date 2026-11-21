@@ -170,6 +170,11 @@ bool FTowerCombatTest::RunTest(const FString& Parameters)
     AdvanceTime(1.1f);
     TestTrue(TEXT("Weaker slow remains after stronger expires"),
         FMath::IsNearlyEqual(Enemy->GetEffectiveMoveSpeed(), BaseSpeed * 0.7f, 0.001f));
+    Enemy->ApplySlow(1.0f, 0.25f);
+    TestEqual(TEXT("A full slow stops movement"), Enemy->GetEffectiveMoveSpeed(), 0.0f);
+    AdvanceTime(0.3f);
+    TestTrue(TEXT("Movement resumes with the underlying slow after the stop expires"),
+        FMath::IsNearlyEqual(Enemy->GetEffectiveMoveSpeed(), BaseSpeed * 0.7f, 0.001f));
     Enemy->ApplySlow(0.3f, 20.0f);
     Enemy->ApplySlow(0.3f, 0.1f);
     AdvanceTime(10.0f);

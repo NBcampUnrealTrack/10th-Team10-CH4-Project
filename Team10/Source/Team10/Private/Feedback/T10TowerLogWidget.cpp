@@ -89,7 +89,7 @@ void UT10TowerLogWidget::BuildTempLayout()
 
 	// 상단 HUD와 겹치지 않도록 띄움
 	USpacer* TopSpace = WidgetTree->ConstructWidget<USpacer>(USpacer::StaticClass());
-	TopSpace->SetSize(FVector2D(1.0f, 110.0f));
+	TopSpace->SetSize(FVector2D(1.0f, 150.0f));
 	Root->AddChildToVerticalBox(TopSpace);
 
 	LogBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());

@@ -103,6 +103,7 @@ private:
     // ªË¡¶ void ScheduleNextWave(float Delay);
     void StartCurrentGroup();
     void SpawnNextEnemy();
+    bool TrackEnemy(AEnemy* Enemy);
     void CheckWaveComplete();
     void StopSpawner(const FString& Reason);
 

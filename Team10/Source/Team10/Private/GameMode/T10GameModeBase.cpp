@@ -137,17 +137,21 @@ void AT10GameModeBase::CompleteAugmentSelect()
 	GS->SetPhase(ET10GamePhase::Preparing);
 }
 
-// 적 스폰 시 => 남아 있는 적 + 1
-// 적 연결 필요
 void AT10GameModeBase::NotifyEnemySpawned()
 {
+	NotifyWaveEnemiesScheduled(1);
+}
+
+void AT10GameModeBase::NotifyWaveEnemiesScheduled(int64 Count)
+{
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
-	if (!GS || GS->GetPhase() != ET10GamePhase::InWave)
+	if (!GS || GS->GetPhase() != ET10GamePhase::InWave || Count <= 0)
 	{
 		return;
 	}
 
-	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() + 1);
+	const int32 Remaining = GS->GetRemainingEnemyCount();
+	GS->SetRemainingEnemyCount(Remaining + static_cast<int32>(FMath::Min<int64>(Count, MAX_int32 - Remaining)));
 }
 
 // 적 스폰 끝났을 때 => 스폰 끝났다는 것을 체크, 웨이브 클리어 됐는지 확인
