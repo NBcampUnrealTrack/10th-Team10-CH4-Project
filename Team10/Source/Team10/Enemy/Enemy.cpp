@@ -66,13 +66,19 @@ void AEnemy::BeginPlay()
         MoveSpeedMultiplier *= GS->GetEnemyMoveSpeedMultiplier();
     }
 
+    if (bSmallSlime)
+    {
+        MaxHp = FMath::Max(1.0f, MaxHp * 0.5f);
+        BaseDamage = (BaseDamage + 1) / 2;
+    }
+    CombatTrait = FindCombatTrait(GetClass());
     CurrentHp = MaxHp;
 
     Super::BeginPlay();
 
     if (IsValid(Sprite.Get()))
     {
-        Sprite->SetRelativeScale3D(Sprite->GetRelativeScale3D() * EnemySpriteScale);
+        Sprite->SetRelativeScale3D(Sprite->GetRelativeScale3D() * (bSmallSlime ? EnemySpriteScale * 0.55 : EnemySpriteScale));
         Sprite->SetRelativeRotation(SpriteRotationOffset);
 
         const UPaperFlipbook* Flipbook = Sprite->GetFlipbook();
@@ -104,7 +110,6 @@ void AEnemy::BeginPlay()
         }
     }
 
-    DistanceAlongPath = 0.0f;
     UpdatePathTransform();
 }
 
@@ -120,6 +125,11 @@ float AEnemy::TakeDamage(
         DamageAmount <= 0.0f)
     {
         return 0.0f;
+    }
+
+    if (CombatTrait == ECombatTrait::OrcKing)
+    {
+        DamageAmount *= 1.0f - 0.6f * GetMissingHealthRatio();
     }
 
     const float AcceptedDamage = Super::TakeDamage(
@@ -139,6 +149,11 @@ float AEnemy::TakeDamage(
         FMath::Min(CurrentHp, AcceptedDamage);
 
     CurrentHp -= AppliedDamage;
+    AT10GameModeBase* GM = GetWorld()->GetAuthGameMode<AT10GameModeBase>();
+    if (GM && CombatTrait == ECombatTrait::Dragon)
+    {
+        SummonDragonKings(*GM);
+    }
     constexpr float FlashSeconds = 0.12f;
     if (Sprite)
     {
@@ -154,9 +169,15 @@ float AEnemy::TakeDamage(
     {
         SetActorTickEnabled(false);
 
-        if (AT10GameModeBase* GM = GetWorld()->GetAuthGameMode<AT10GameModeBase>())
+        if (GM)
         {
-            GM->NotifyEnemyKilled(ManaReward);
+            const int32 Planned = GetUnresolvedWaveCount();
+            const int32 Spawned = SpawnSlimeChildren();
+            if (!bWaveCountReserved)
+            {
+                GM->NotifyWaveEnemiesScheduled(Spawned);
+            }
+            GM->ResolveEnemyKill(bSplitOffspring ? 0 : ManaReward, bWaveCountReserved ? Planned - Spawned : 1);
         }
 
         Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -215,7 +236,7 @@ void AEnemy::Tick(float DeltaTime)
 
         if (AT10GameModeBase* GM = GetWorld()->GetAuthGameMode<AT10GameModeBase>())
         {
-            GM->NotifyEnemyReachedBase(BaseDamage);
+            GM->ResolveEnemyAtBase(BaseDamage, bWaveCountReserved ? GetUnresolvedWaveCount() : 1);
         }
         // 기지 피해 처리는 나중에 이 위치에 추가합니다.
         Destroy();
@@ -366,7 +387,7 @@ float AEnemy::GetCurrentSlowRatio() const
 float AEnemy::CalculateMoveSpeed(float SlowRatio) const
 {
     const float BaseSpeed = FMath::IsFinite(MoveSpeed) ? FMath::Max(0.0f, MoveSpeed) : 0.0f;
-    return BaseSpeed * MoveSpeedMultiplier * (1.0f - SlowRatio);
+    return BaseSpeed * MoveSpeedMultiplier * GetTraitSpeedMultiplier() * (1.0f - SlowRatio);
 }
 
 float AEnemy::GetEffectiveMoveSpeed() const
@@ -374,9 +395,10 @@ float AEnemy::GetEffectiveMoveSpeed() const
     return CalculateMoveSpeed(GetCurrentSlowRatio());
 }
 
-void AEnemy::SetPath(AEnemyPath* InPath)
+void AEnemy::SetPath(AEnemyPath* InPath, float StartDistance)
 {
     Path = InPath;
+    DistanceAlongPath = StartDistance;
 }
 
 void AEnemy::UpdatePathTransform()

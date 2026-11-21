@@ -215,7 +215,7 @@ void AEnemySpawner::StartWave(int32 WaveNumber)
         int64 ScheduledCount = 0;
         for (const FEnemySpawnGroup& Group : Waves[CurrentWaveIndex].SpawnGroups)
         {
-            ScheduledCount += Group.Count;
+            ScheduledCount += static_cast<int64>(Group.Count) * AEnemy::GetWaveEnemyCount(Group.EnemyClass.Get());
         }
         GM->NotifyWaveEnemiesScheduled(ScheduledCount);
     }
@@ -381,7 +381,7 @@ void AEnemySpawner::RegisterEnemy(AEnemy* Enemy)
     {
         if (AT10GameModeBase* GM = GetT10GameMode())
         {
-            GM->NotifyEnemySpawned();
+            GM->NotifyWaveEnemiesScheduled(Enemy->bSmallSlime ? 1 : AEnemy::GetWaveEnemyCount(Enemy->GetClass()));
         }
     }
 }
@@ -404,6 +404,8 @@ bool AEnemySpawner::TrackEnemy(AEnemy* Enemy)
         return false;
     }
 
+    Enemy->bWaveCountReserved = true;
+    Enemy->WaveSpawner = this;
     ActiveEnemies.Add(EnemyKey);
     AliveEnemyCount = ActiveEnemies.Num();
 

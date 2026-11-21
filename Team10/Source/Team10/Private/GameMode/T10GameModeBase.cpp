@@ -315,13 +315,18 @@ void AT10GameModeBase::NotifySpawnFinished()
 // 적 연결 필요
 void AT10GameModeBase::NotifyEnemyKilled(int32 RewardMana)
 {
+	ResolveEnemyKill(RewardMana, 1);
+}
+
+void AT10GameModeBase::ResolveEnemyKill(int32 RewardMana, int32 ResolvedCount)
+{
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
 	if (!GS || GS->GetPhase() != ET10GamePhase::InWave)
 	{
 		return;
 	}
 
-	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() - 1);
+	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() - ResolvedCount);
 	GrantKillMana(RewardMana);
 	CheckWaveClear();
 }
@@ -343,13 +348,18 @@ void AT10GameModeBase::GrantKillMana(int32 BaseReward)
 // 적 연결 필요
 void AT10GameModeBase::NotifyEnemyReachedBase(int32 Damage)
 {
+	ResolveEnemyAtBase(Damage, 1);
+}
+
+void AT10GameModeBase::ResolveEnemyAtBase(int32 Damage, int32 ResolvedCount)
+{
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
 	if (!GS || GS->GetPhase() != ET10GamePhase::InWave)
 	{
 		return;
 	}
 
-	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() - 1);
+	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() - ResolvedCount);
 	GS->SetBaseHP(GS->GetBaseHP() - FMath::Max(0, Damage));
 
 	// 패배 체크가 클리어 체크보다 먼저

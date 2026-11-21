@@ -59,6 +59,9 @@ public:
 	void NotifyEnemyReachedBase(int32 Damage);
 
 private:
+	friend class AEnemy;
+	void ResolveEnemyKill(int32 RewardMana, int32 ResolvedCount);
+	void ResolveEnemyAtBase(int32 Damage, int32 ResolvedCount);
 	void GrantKillMana(int32 BaseReward);
 #pragma endregion
 

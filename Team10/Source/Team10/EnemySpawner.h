@@ -97,6 +97,7 @@ protected:
     void OnAllWavesCompleted();
 
 private:
+    friend class AEnemy;
     bool ValidateSettings() const;
 
     // ªË¡¶ void StartNextWave();
