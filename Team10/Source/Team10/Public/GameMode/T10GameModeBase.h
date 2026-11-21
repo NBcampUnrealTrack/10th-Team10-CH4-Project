@@ -6,7 +6,10 @@
 #include "DataTable/T10TimeOfDayData.h"
 #include "T10GameModeBase.generated.h"
 
+class ATargetPoint;
 class UParticleSystem;
+class UParticleSystemComponent;
+class UPointLightComponent;
 
 
 UCLASS()
@@ -66,6 +69,18 @@ private:
 	bool IsGameOverPhase(ET10GamePhase Phase) const;
 	void SetupTimeOfDay();
 	void AddNightPlacementLighting();
+	void UpdateNightPlacementLighting();
+
+	struct FNightPlacementGlow
+	{
+		TWeakObjectPtr<ATargetPoint> PlacementPoint;
+		TWeakObjectPtr<UPointLightComponent> Light;
+		TWeakObjectPtr<UParticleSystemComponent> Fireflies;
+		float Amount = -1.0f;
+	};
+
+	TArray<FNightPlacementGlow> NightPlacementGlows;
+	FTimerHandle NightPlacementGlowTimerHandle;
 
 	UPROPERTY()
 	TObjectPtr<UParticleSystem> NightFireflyEffect;
