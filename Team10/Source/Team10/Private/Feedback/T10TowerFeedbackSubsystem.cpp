@@ -210,7 +210,7 @@ namespace
 			// 등급 색: ★1 흰색, ★2 파랑, ★3 보라, ★4 노랑(금)
 			switch (Star)
 			{
-			case 1:		return { { T10_ABSORPTION_VFX("White"), 0.5f, 1.4f, 60.0f } };
+			case 1:		return {};
 			case 2:		return { { T10_ABSORPTION_VFX("Blue"), 0.6f, 1.6f, 60.0f } };
 			case 3:		return {
 							{ T10_ABSORPTION_VFX("Purple"), 0.8f, 1.8f, 70.0f },
@@ -579,9 +579,10 @@ void UT10TowerFeedbackSubsystem::PlayFeedback(ET10TowerFeedbackEvent Event, ATow
 		SpawnEffect(Event, Tower, Star);
 	}
 
-	if (Event == ET10TowerFeedbackEvent::Place && UnrevealedTowers.Remove(Tower) > 0)
+	// 배치 먼지와 함께 등급별 소환 이펙트 (★1은 배치 먼지만, 소박하게)
+	const bool bFirstPlacement = Event == ET10TowerFeedbackEvent::Place && UnrevealedTowers.Remove(Tower) > 0;
+	if (bFirstPlacement && Star >= T10TowerFeedback::MinStarForPlaceSummonEffect)
 	{
-		// 배치 먼지와 함께 등급별 소환 이펙트
 		SpawnEffect(ET10TowerFeedbackEvent::Resummon, Tower, Star);
 	}
 
@@ -678,7 +679,7 @@ void UT10TowerFeedbackSubsystem::SpawnParticles(ET10TowerFeedbackEvent Event, AT
 			continue;
 		}
 
-		// 계속 반복되는 이펙트도 잠시 뒤 멈추고, 남은 입자가 사라지면 제거됨
+		// 계속 반복되는 이펙트도 잠시 뒤 새 입자 생성을 멈춤
 		FTimerHandle StopHandle;
 		World->GetTimerManager().SetTimer(StopHandle, FTimerDelegate::CreateWeakLambda(Particle, [Particle]()
 		{
@@ -692,6 +693,13 @@ void UT10TowerFeedbackSubsystem::SpawnParticles(ET10TowerFeedbackEvent Event, AT
 			}
 			Particle->Deactivate();
 		}), Entry.StopAfter, false);
+
+		// 수명이 무한인 입자(흡수 이펙트의 가운데 구슬 등)는 멈춰도 남으므로 강제로 제거
+		FTimerHandle DestroyHandle;
+		World->GetTimerManager().SetTimer(DestroyHandle, FTimerDelegate::CreateWeakLambda(Particle, [Particle]()
+		{
+			Particle->DestroyComponent();
+		}), Entry.StopAfter + T10TowerFeedback::ParticleFadeTime, false);
 	}
 }
 
