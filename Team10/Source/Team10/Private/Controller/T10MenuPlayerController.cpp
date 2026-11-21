@@ -8,6 +8,7 @@
 #include "UI/T10HUDWidget.h"
 #include "UI/T10GameOverWidget.h"
 #include "UI/T10GameClearWidget.h"
+#include "UObject/ConstructorHelpers.h"
 
 AT10MenuPlayerController::AT10MenuPlayerController()
 	: TitleWidgetClass(nullptr),
@@ -22,6 +23,9 @@ AT10MenuPlayerController::AT10MenuPlayerController()
 	  GameClearWidgetInstance(nullptr)
 {
 	bShowMouseCursor = true;
+
+	static ConstructorHelpers::FClassFinder<UT10StageWidget> StageWidget(TEXT("/Game/Team10/UI/WBP_Stage"));
+	StageWidgetClass = StageWidget.Class;
 }
 
 void AT10MenuPlayerController::BeginPlay()
@@ -82,24 +86,26 @@ void AT10MenuPlayerController::ShowTitleWidget()
 
 void AT10MenuPlayerController::ShowStageWidget()
 {
-	if (!StageWidgetInstance)
+	if (!StageWidgetClass)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("AT10MenuPlayerController: StageWidgetClass is missing"));
+		return;
+	}
+
+	UT10StageWidget* StageWidget = CreateWidget<UT10StageWidget>(this, StageWidgetClass);
+	if (!StageWidget)
 	{
 		return;
 	}
 
 	ClearAllWidgets();
-
-	UUserWidget* StageWidget = CreateWidget<UT10StageWidget>(this, StageWidgetClass);
-		
-	if (StageWidget)
-	{
-		StageWidget->AddToViewport();
-	}
-
-	bShowMouseCursor = false;
-	SetShowMouseCursor(false);
+	StageWidgetInstance = StageWidget;
+	StageWidgetInstance->AddToViewport();
+	SetShowMouseCursor(true);
 
 	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(StageWidgetInstance->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(InputMode);
 }
 
@@ -173,6 +179,12 @@ void AT10MenuPlayerController::ShowGameClearWidget()
 
 void AT10MenuPlayerController::ClearAllWidgets()
 {
+	if (MainMenuWidget)
+	{
+		MainMenuWidget->RemoveFromParent();
+		MainMenuWidget = nullptr;
+	}
+
 	if (TitleWidgetInstance)
 	{
 		TitleWidgetInstance->RemoveFromParent();
@@ -202,13 +214,6 @@ void AT10MenuPlayerController::ClearAllWidgets()
 		GameClearWidgetInstance->RemoveFromParent();
 		GameClearWidgetInstance = nullptr;
 	}
-}
-
-void AT10MenuPlayerController::StartGame()
-{
-	UGameplayStatics::OpenLevel(
-		GetWorld(),
-		FName(TEXT("Stage1")));
 }
 
 void AT10MenuPlayerController::RetryGame()

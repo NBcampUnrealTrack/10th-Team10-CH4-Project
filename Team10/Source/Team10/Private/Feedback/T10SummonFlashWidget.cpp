@@ -7,7 +7,7 @@
 
 namespace
 {
-	float EaseOut(float Alpha)
+	float FlashEaseOut(float Alpha)
 	{
 		return 1.0f - FMath::Square(1.0f - Alpha);
 	}
@@ -107,11 +107,11 @@ void UT10SummonFlashWidget::NativeTick(const FGeometry& MyGeometry, float InDelt
 	const float Remain = 1.0f - Alpha;
 
 	// 어두운 바탕: 색이 잘 보이도록 살짝 깔림
-	Backdrop->SetRenderScale(FVector2D(FMath::Lerp(0.4f, 0.75f + 0.08f * Star, EaseOut(Alpha))));
+	Backdrop->SetRenderScale(FVector2D(FMath::Lerp(0.4f, 0.75f + 0.08f * Star, FlashEaseOut(Alpha))));
 	Backdrop->SetRenderOpacity(0.45f * Remain);
 
 	// 가운데 빛: 확 커졌다가 사라짐
-	Glow->SetRenderScale(FVector2D(FMath::Lerp(0.3f, 0.7f + 0.08f * Star, EaseOut(Alpha))));
+	Glow->SetRenderScale(FVector2D(FMath::Lerp(0.3f, 0.7f + 0.08f * Star, FlashEaseOut(Alpha))));
 	Glow->SetRenderOpacity(0.7f * Remain);
 
 	// 진한 중심: 처음에 꽉 찼다가 작아지며 사라짐
@@ -124,14 +124,14 @@ void UT10SummonFlashWidget::NativeTick(const FGeometry& MyGeometry, float InDelt
 	{
 		const float RingAlpha = FMath::Clamp((Elapsed - Index * RingDelay) / (Duration * 0.8f), 0.0f, 1.0f);
 		const bool bActive = Index < RingCount && Elapsed >= Index * RingDelay;
-		Rings[Index]->SetRenderScale(FVector2D(FMath::Lerp(0.3f, 0.85f + 0.1f * Star, EaseOut(RingAlpha))));
+		Rings[Index]->SetRenderScale(FVector2D(FMath::Lerp(0.3f, 0.85f + 0.1f * Star, FlashEaseOut(RingAlpha))));
 		Rings[Index]->SetRenderOpacity(bActive ? 1.0f - RingAlpha : 0.0f);
 	}
 
 	// 별: 튀어나왔다가 위로 살짝 떠오르며 사라짐
 	const float PopAlpha = FMath::Clamp(Elapsed / 0.15f, 0.0f, 1.0f);
 	StarText->SetRenderScale(FVector2D(FMath::Lerp(1.6f, 1.0f, PopAlpha)));
-	StarText->SetRenderTranslation(FVector2D(0.0f, -30.0f * EaseOut(Alpha)));
+	StarText->SetRenderTranslation(FVector2D(0.0f, -30.0f * FlashEaseOut(Alpha)));
 	StarText->SetRenderOpacity(FMath::Clamp(Remain * 2.0f, 0.0f, 1.0f));
 
 	if (Alpha >= 1.0f)

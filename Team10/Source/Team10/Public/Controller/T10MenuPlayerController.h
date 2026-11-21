@@ -19,6 +19,9 @@ class TEAM10_API AT10MenuPlayerController : public APlayerController
 public:
 	AT10MenuPlayerController();
 
+	UFUNCTION(BlueprintCallable, Category = "T10|Stage")
+	void ShowStageWidget();
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -61,8 +64,6 @@ private:
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Title")
 	void ShowTitleWidget();
-	UFUNCTION(BlueprintCallable, Category = "T10|Stage")
-	void ShowStageWidget();
 	UFUNCTION(BlueprintCallable, Category = "T10|HUD")
 	void ShowHUDWidget();
 	UFUNCTION(BlueprintCallable, Category = "T10|GameOver")
@@ -71,8 +72,6 @@ private:
 	void ShowGameClearWidget();
 
 	void ClearAllWidgets();
-
-	void StartGame();
 
 	void RetryGame();
 

@@ -1,6 +1,7 @@
 #include "UI/T10HUDWidget.h"
 #include "Feedback/T10RoundWidget.h"
 #include "GameState/T10GameStateBase.h"
+#include "Augment/T10AugmentPanelWidget.h"
 #include "Components/Button.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -37,12 +38,9 @@
 
 namespace
 {
-	constexpr int32 SummonManaCost = 100;
 	constexpr double DragThreshold = 5.0;
 	constexpr double MinimumTowerSpacing = 75.0;
 	constexpr double TargetPointSnapRadius = 150.0;
-	const FVector2D ResummonButtonSize(124.0, 36.0);
-	constexpr int32 ResummonFontSize = 18;
 }
 
 void UT10HUDWidget::NativeConstruct()
@@ -65,6 +63,8 @@ void UT10HUDWidget::NativeConstruct()
 	{
 		return;
 	}
+
+	EnsureAugmentPanel();
 
 	if (!TowerIcon)
 	{
@@ -135,11 +135,42 @@ void UT10HUDWidget::AddRoundPanel(AT10GameStateBase& GameState)
 	RoundPanel->Bind(&GameState);
 }
 
+void UT10HUDWidget::EnsureAugmentPanel()
+{
+	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
+	if (AugmentPanel || !Canvas || !WidgetTree || !AugmentPanelClass)
+	{
+		return;
+	}
+
+	WidgetTree->ForEachWidget([this](UWidget* Widget)
+	{
+		if (!AugmentPanel)
+		{
+			AugmentPanel = Cast<UT10AugmentPanelWidget>(Widget);
+		}
+	});
+	if (AugmentPanel)
+	{
+		return;
+	}
+
+	AugmentPanel = WidgetTree->ConstructWidget<UT10AugmentPanelWidget>(AugmentPanelClass, TEXT("AcquiredAugmentPanel"));
+	if (AugmentPanel)
+	{
+		UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(AugmentPanel);
+		PanelSlot->SetAnchors(FAnchors(0.0f, 0.0f));
+		PanelSlot->SetPosition(FVector2D(24.0, 140.0));
+		PanelSlot->SetAutoSize(true);
+		PanelSlot->SetZOrder(20);
+	}
+}
+
 void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)
 {
 	CancelPlacementDrag();
 	ReleasePlacementMouseCapture();
-	HideResummonButton();
+	HideTowerInfo();
 }
 
 void UT10HUDWidget::OnWaveChanged(int32 CurrentWave, int32 MaxValue)
@@ -160,12 +191,13 @@ void UT10HUDWidget::OnBaseHPChanged(int32 CurrentHP, int32 MaxHP)
 
 void UT10HUDWidget::OnManaChanged(int32 CurrentMana)
 {
-	if (!Mana)
+	// 마나가 Gold 텍스트와 연동되어 있어서 Gold로 대체.
+	if (!Gold)
 	{
 		return;
 	}
 
-	Mana->SetText(FText::AsNumber(CurrentMana));
+	Gold->SetText(FText::AsNumber(CurrentMana));
 }
 
 void UT10HUDWidget::OnRemainingEnemyChanged(int32 RemainingEnemyCount)
@@ -188,7 +220,7 @@ void UT10HUDWidget::OnPausedChanged(bool bNetPaused)
 	{
 		CancelPlacementDrag();
 		ReleasePlacementMouseCapture();
-		HideResummonButton();
+		HideTowerInfo();
 	}
 }
 
@@ -210,7 +242,7 @@ void UT10HUDWidget::HandleSummonClicked()
 	UWorld* World = GetWorld();
 	AT10GameStateBase* GameState = World ? World->GetGameState<AT10GameStateBase>() : nullptr;
 	if (!TowerIcon || PendingTower.IsValid() || !GameState || World->IsPaused() ||
-		!GameState->CanSummon() || GameState->GetMana() < SummonManaCost)
+		!GameState->CanSummon() || GameState->GetMana() < ATowerSummoner::SummonManaCost)
 	{
 		return;
 	}
@@ -228,7 +260,7 @@ void UT10HUDWidget::HandleSummonClicked()
 			return;
 		}
 
-		if (!ShowPendingTower(*Tower) || !GameState->TrySpendMana(SummonManaCost))
+		if (!ShowPendingTower(*Tower) || !GameState->TrySpendMana(ATowerSummoner::SummonManaCost))
 		{
 			PendingTower.Reset();
 			TowerIcon->SetVisibility(ESlateVisibility::Collapsed);
@@ -240,7 +272,7 @@ void UT10HUDWidget::HandleSummonClicked()
 
 bool UT10HUDWidget::ShowPendingTower(ATowerBase& Tower)
 {
-	UPaperSpriteComponent* SpriteComponent = Tower.FindComponentByClass<UPaperSpriteComponent>();
+	UPaperSpriteComponent* SpriteComponent = Tower.GetTowerSprite();
 	UPaperSprite* Sprite = SpriteComponent ? SpriteComponent->GetSprite() : nullptr;
 	if (!Sprite)
 	{
@@ -254,113 +286,17 @@ bool UT10HUDWidget::ShowPendingTower(ATowerBase& Tower)
 	return true;
 }
 
-void UT10HUDWidget::ShowResummonButton(ATowerBase& Tower, const FVector2D& ScreenPosition)
-{
-	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
-	if (!Canvas)
-	{
-		return;
-	}
-
-	for (TActorIterator<ATowerSummoner> It(GetWorld()); It; ++It)
-	{
-		if (!It->CanResummonTower(Tower))
-		{
-			continue;
-		}
-
-		const TWeakObjectPtr<ATowerSummoner> Summoner(*It);
-		const TWeakObjectPtr<ATowerBase> Target(&Tower);
-		const UButton* SummonButton = Cast<UButton>(GetWidgetFromName(TEXT("Build_Button")));
-		const UEditableText* SummonLabel = SummonButton ? Cast<UEditableText>(SummonButton->GetContent()) : nullptr;
-		const FButtonStyle& ButtonStyle = SummonButton ? SummonButton->GetStyle() : FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
-		FSlateFontInfo Font = SummonLabel ? SummonLabel->GetFont() : FCoreStyle::GetDefaultFontStyle("Regular", ResummonFontSize);
-		Font.Size = ResummonFontSize;
-		Font.OutlineSettings.OutlineSize = FMath::Min(Font.OutlineSettings.OutlineSize, 1);
-		const FSlateColor TextColor = SummonLabel ? SummonLabel->WidgetStyle.ColorAndOpacity : FSlateColor::UseForeground();
-
-		const TSharedRef<SButton> ResummonButton = SNew(SButton)
-			.ButtonStyle(&ButtonStyle)
-			.ButtonColorAndOpacity(SummonButton ? SummonButton->GetBackgroundColor() : FLinearColor::White)
-			.HAlign(HAlign_Center)
-			.VAlign(VAlign_Center)
-			.ContentPadding(FMargin(8.0f, 3.0f))
-			.IsFocusable(false)
-			.IsEnabled_Lambda([Summoner, Target]()
-			{
-				if (!Summoner.IsValid() || !Target.IsValid() || !Summoner->CanResummonTower(*Target.Get()))
-				{
-					return false;
-				}
-				const AT10GameStateBase* GameState = Summoner->GetWorld()->GetGameState<AT10GameStateBase>();
-				return GameState->GetMana() >= ATowerSummoner::ResummonManaCost;
-			})
-			.OnClicked_Lambda([HUD = TWeakObjectPtr<UT10HUDWidget>(this), Summoner, Target]()
-			{
-				if (UT10HUDWidget* Widget = HUD.Get())
-				{
-					Widget->HideResummonButton();
-				}
-				if (Summoner.IsValid() && Target.IsValid())
-				{
-					Summoner->TryResummonTower(*Target.Get());
-				}
-				return FReply::Handled();
-			})
-			[
-				SNew(STextBlock)
-				.Text(FText::Format(NSLOCTEXT("TowerHUD", "Resummon", "재소환 ({0})"), ATowerSummoner::ResummonManaCost))
-				.Font(Font)
-				.ColorAndOpacity(TextColor)
-			];
-		if (SummonButton)
-		{
-			ResummonButton->SetColorAndOpacity(SummonButton->GetColorAndOpacity());
-		}
-
-		if (!ResummonButtonHost)
-		{
-			ResummonButtonHost = WidgetTree->ConstructWidget<UNativeWidgetHost>();
-			UCanvasPanelSlot* ButtonSlot = Canvas->AddChildToCanvas(ResummonButtonHost);
-			ButtonSlot->SetSize(ResummonButtonSize);
-			ButtonSlot->SetZOrder(100);
-		}
-
-		const FGeometry& CanvasGeometry = Canvas->GetCachedGeometry();
-		const FVector2D ClickPosition = CanvasGeometry.AbsoluteToLocal(ScreenPosition);
-		const FVector2D MaxPosition = CanvasGeometry.GetLocalSize() - ResummonButtonSize;
-		UCanvasPanelSlot* ButtonSlot = CastChecked<UCanvasPanelSlot>(ResummonButtonHost->Slot);
-		ButtonSlot->SetPosition(FVector2D(
-			FMath::Clamp(ClickPosition.X, 0.0, FMath::Max(0.0, MaxPosition.X)),
-			FMath::Clamp(ClickPosition.Y, 0.0, FMath::Max(0.0, MaxPosition.Y))));
-		ResummonButtonHost->SetContent(ResummonButton);
-		ResummonButtonHost->SetVisibility(ESlateVisibility::Visible);
-		return;
-	}
-}
-
-void UT10HUDWidget::HideResummonButton()
-{
-	if (ResummonButtonHost)
-	{
-		ResummonButtonHost->SetVisibility(ESlateVisibility::Collapsed);
-	}
-}
-
-bool UT10HUDWidget::IsPointerOverResummonButton(const FVector2D& ScreenPosition) const
-{
-	return ResummonButtonHost && ResummonButtonHost->IsVisible() &&
-		ResummonButtonHost->GetCachedGeometry().IsUnderLocation(ScreenPosition);
-}
-
 FReply UT10HUDWidget::NativeOnPreviewMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
 {
 	const FVector2D ScreenPosition = Event.GetScreenSpacePosition();
-	if (IsPointerOverResummonButton(ScreenPosition))
+	if (IsPointerOverTowerInfo(ScreenPosition))
 	{
 		return Super::NativeOnPreviewMouseButtonDown(Geometry, Event);
 	}
-	HideResummonButton();
+	if (!IsPointerOverHUDControl(ScreenPosition))
+	{
+		HideTowerInfo();
+	}
 
 	if (Event.GetEffectingButton() == EKeys::LeftMouseButton && !Event.IsMouseButtonDown(EKeys::RightMouseButton) &&
 		PendingTower.IsValid() &&
@@ -373,6 +309,11 @@ FReply UT10HUDWidget::NativeOnPreviewMouseButtonDown(const FGeometry& Geometry, 
 
 FReply UT10HUDWidget::NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
 {
+	if (IsPointerOverTowerInfo(Event.GetScreenSpacePosition()))
+	{
+		return FReply::Handled();
+	}
+
 	if (Event.GetEffectingButton() == EKeys::LeftMouseButton && !Event.IsMouseButtonDown(EKeys::RightMouseButton))
 	{
 		const FVector2D ScreenPosition = Event.GetScreenSpacePosition();
@@ -433,7 +374,6 @@ FReply UT10HUDWidget::NativeOnMouseButtonUp(const FGeometry& Geometry, const FPo
 	}
 
 	const FVector2D ScreenPosition = Event.GetScreenSpacePosition();
-	const FVector2D ClickPosition = PressPosition;
 	ATowerBase* ClickedTower = nullptr;
 	if (bDraggingTower)
 	{
@@ -446,7 +386,7 @@ FReply UT10HUDWidget::NativeOnMouseButtonUp(const FGeometry& Geometry, const FPo
 	CancelPlacementDrag();
 	if (IsValid(ClickedTower) && ClickedTower->IsPlaced())
 	{
-		ShowResummonButton(*ClickedTower, ClickPosition);
+		ShowTowerInfo(*ClickedTower);
 	}
 	return FReply::Handled().ReleaseMouseCapture();
 }
@@ -491,19 +431,14 @@ bool UT10HUDWidget::GetPlacementRay(const FVector2D& ScreenPosition, FVector& Ra
 	UWorld* World = GetWorld();
 	const AT10GameStateBase* GameState = World ? World->GetGameState<AT10GameStateBase>() : nullptr;
 	if (!Controller || !GameState || World->IsPaused() || !GameState->CanSummon() ||
-		IsPointerOverResummonButton(ScreenPosition))
+		IsPointerOverTowerInfo(ScreenPosition))
 	{
 		return false;
 	}
 
-	for (const FName ButtonName : {FName(TEXT("Build_1")), FName(TEXT("Build_Button")),
-		FName(TEXT("Pause")), FName(TEXT("Retry")), FName(TEXT("DoubleSpeed"))})
+	if (IsPointerOverHUDControl(ScreenPosition))
 	{
-		const UWidget* Button = GetWidgetFromName(ButtonName);
-		if (Button && Button->IsVisible() && Button->GetCachedGeometry().IsUnderLocation(ScreenPosition))
-		{
-			return false;
-		}
+		return false;
 	}
 
 	FVector2D PixelPosition;
@@ -726,7 +661,7 @@ void UT10HUDWidget::NativeDestruct()
 {
 	CancelPlacementDrag();
 	ReleasePlacementMouseCapture();
-	HideResummonButton();
+	HideTowerInfo();
 
 	UWorld* World = GetWorld();
 	AT10GameStateBase* T10GameStateBase = World ? World->GetGameState<AT10GameStateBase>() : nullptr;

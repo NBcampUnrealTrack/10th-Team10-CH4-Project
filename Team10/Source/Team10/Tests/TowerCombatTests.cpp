@@ -61,7 +61,7 @@ bool FTowerCombatTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Facing camera preserves roll"), FMath::IsNearlyEqual(Tower->GetActorRotation().Roll, 15.0f));
     FacingCamera->SetActorLocation(Location + FVector(-500.0f, 300.0f, 900.0f));
     Tower->Tick(0.016f);
-    FVector SpriteNormal = Tower->FindComponentByClass<UPaperSpriteComponent>()
+    FVector SpriteNormal = Tower->GetTowerSprite()
         ->GetComponentTransform().TransformVectorNoScale(PaperAxisZ);
     SpriteNormal.Z = 0.0f;
     FVector ToCamera = FacingCamera->GetActorLocation() - Location;
@@ -186,6 +186,39 @@ bool FTowerCombatTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Swap locks the destination tower"), DeferredTower->CanRelocate(12));
     TestTrue(TEXT("Both towers unlock four waves after a swap"), Tower->CanRelocate(13) && DeferredTower->CanRelocate(13));
 
+    UClass* FireTowerClass = LoadClass<ATowerBase>(nullptr, TEXT("/Game/Tower/BP/Legend/FireTower.FireTower_C"));
+    if (TestNotNull(TEXT("Legendary fire tower class"), FireTowerClass))
+    {
+        const FVector FireTowerLocation(5000.0, 0.0, 0.0);
+        const FTransform TargetTransform(FireTowerLocation + FVector(150.0, 0.0, 0.0));
+        AEnemy* DurableTarget = World->SpawnActorDeferred<AEnemy>(AEnemy::StaticClass(), TargetTransform);
+        FindFProperty<FFloatProperty>(AEnemy::StaticClass(), TEXT("MaxHp"))
+            ->SetPropertyValue_InContainer(DurableTarget, 100000.0f);
+        DurableTarget->FinishSpawning(TargetTransform);
+
+        ATowerBase* FireTower = World->SpawnActor<ATowerBase>(FireTowerClass, FireTowerLocation, FRotator::ZeroRotator);
+        if (TestNotNull(TEXT("Legendary fire tower"), FireTower))
+        {
+            FireTower->ConfirmPlacement();
+            TArray<UPaperSpriteComponent*> Sprites;
+            FireTower->GetComponents(Sprites);
+            auto CountVisibleProjectiles = [&Sprites, FireTower]()
+            {
+                return Sprites.FilterByPredicate([FireTower](const UPaperSpriteComponent* Component)
+                {
+                    return Component != FireTower->GetTowerSprite() && Component->IsVisible();
+                }).Num();
+            };
+            TestEqual(TEXT("Legendary tower starts with four visible projectiles"), CountVisibleProjectiles(), 4);
+            for (const int32 Remaining : {3, 2, 1, 4})
+            {
+                AdvanceTime(FireTower->GetEffectiveAttackInterval());
+                TestEqual(TEXT("Each attack consumes one projectile and the last refills all"),
+                    CountVisibleProjectiles(), Remaining);
+            }
+        }
+    }
+
     World->DestroyWorld(false);
     GEngine->DestroyWorldContext(World);
     return true;
@@ -261,6 +294,7 @@ bool FTowerResummonTest::RunTest(const FString& Parameters)
     }
     TestTrue(TEXT("The summon starts at one star"), Summoner->LastSummonedRarity == ETowerSummonRarity::Normal);
     TestFalse(TEXT("Unplaced towers cannot be resummoned"), Summoner->CanResummonTower(*Tower));
+    TestFalse(TEXT("Unplaced towers cannot be sold"), Tower->TrySell());
     Tower->ConfirmPlacement();
     const FVector Location(400.0, 0.0, 0.0);
     TestTrue(TEXT("Source tower starts a relocation cooldown"), Tower->TryRelocate(Location, 5));
@@ -299,6 +333,12 @@ bool FTowerResummonTest::RunTest(const FString& Parameters)
     GameState->AddMana(ATowerSummoner::ResummonManaCost);
     TestNull(TEXT("The highest grade rejects a reroll"), Summoner->TryResummonTower(*Tower));
     TestEqual(TEXT("The highest grade is not charged"), GameState->GetMana(), ATowerSummoner::ResummonManaCost);
+
+    TestTrue(TEXT("A placed tower can be sold"), Tower->TrySell());
+    TestFalse(TEXT("Selling removes the tower"), IsValid(Tower));
+    TestFalse(TEXT("A sold tower cannot be sold again"), Tower->TrySell());
+    TestEqual(TEXT("Selling refunds mana once"), GameState->GetMana(),
+        ATowerSummoner::ResummonManaCost + ATowerSummoner::SellManaRefund);
     return true;
 }
 

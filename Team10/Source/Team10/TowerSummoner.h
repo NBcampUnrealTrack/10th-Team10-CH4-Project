@@ -23,7 +23,9 @@ class TEAM10_API ATowerSummoner : public AActor
 public:
     ATowerSummoner();
 
+    static constexpr int32 SummonManaCost = 100;
     static constexpr int32 ResummonManaCost = 150;
+    static constexpr int32 SellManaRefund = SummonManaCost / 2;
 
     // Costs and placement validation belong to the caller.
     // Returns nullptr on failure; only charge the cost after a successful return.

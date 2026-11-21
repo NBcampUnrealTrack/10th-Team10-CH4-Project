@@ -15,7 +15,7 @@ namespace
 	const FName ColorParameter(TEXT("Color"));
 	const FName OpacityParameter(TEXT("Opacity"));
 
-	float EaseOut(float Alpha)
+	float FXEaseOut(float Alpha)
 	{
 		return 1.0f - FMath::Square(1.0f - Alpha);
 	}
@@ -167,7 +167,7 @@ void AT10TowerFX::Tick(float DeltaSeconds)
 	const float Remain = 1.0f - Alpha;
 
 	// 바닥 원판: 빠르게 퍼지며 옅어짐
-	const float WaveScale = FMath::Lerp(0.2f, WaveMaxScale, EaseOut(Alpha));
+	const float WaveScale = FMath::Lerp(0.2f, WaveMaxScale, FXEaseOut(Alpha));
 	Wave->SetRelativeScale3D(FVector(WaveScale, WaveScale, 0.02f));
 	Wave->SetRelativeLocation(FVector(0.0f, 0.0f, 3.0f));
 	SetShapeColor(Wave, Remain * 0.6f);
@@ -175,7 +175,7 @@ void AT10TowerFX::Tick(float DeltaSeconds)
 	// 빛기둥: 앞부분에 솟아오르고 점점 가늘어짐
 	if (PillarHeight > 0.0f)
 	{
-		const float Height = PillarHeight * EaseOut(FMath::Min(1.0f, Alpha * 4.0f));
+		const float Height = PillarHeight * FXEaseOut(FMath::Min(1.0f, Alpha * 4.0f));
 		const float Width = FMath::Lerp(0.7f, 0.05f, Alpha);
 		Pillar->SetRelativeScale3D(FVector(Width, Width, FMath::Max(Height, 0.01f)));
 		Pillar->SetRelativeLocation(FVector(0.0f, 0.0f, Height * ShapeSize * 0.5f));
@@ -201,7 +201,7 @@ void AT10TowerFX::Tick(float DeltaSeconds)
 		if (Event == ET10TowerFeedbackEvent::Keep)
 		{
 			// 제자리 높이에서 한 바퀴 회전
-			const float Angle = 2.0f * PI * (static_cast<float>(Index) / ActiveSparkCount + EaseOut(Alpha));
+			const float Angle = 2.0f * PI * (static_cast<float>(Index) / ActiveSparkCount + FXEaseOut(Alpha));
 			Sparks[Index]->SetRelativeLocation(FVector(FMath::Cos(Angle) * 80.0f, FMath::Sin(Angle) * 80.0f, 100.0f));
 			Sparks[Index]->SetRelativeScale3D(FVector(0.12f * Remain + 0.02f));
 			SetShapeColor(Sparks[Index], Remain);
@@ -209,7 +209,7 @@ void AT10TowerFX::Tick(float DeltaSeconds)
 		}
 
 		const float Angle = 2.0f * PI * (static_cast<float>(Index) / ActiveSparkCount + Alpha * 1.5f);
-		const float Radius = 60.0f + 90.0f * EaseOut(Alpha);
+		const float Radius = 60.0f + 90.0f * FXEaseOut(Alpha);
 		const float Height = 30.0f + 320.0f * Alpha;
 		Sparks[Index]->SetRelativeLocation(FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, Height));
 		Sparks[Index]->SetRelativeScale3D(FVector(0.15f * Remain + 0.02f));
