@@ -8,6 +8,7 @@
 
 class UButton;
 class UTextBlock;
+class UOverlay;
 
 // 증강 선택 화면
 UCLASS()
@@ -18,6 +19,7 @@ class TEAM10_API UT10AugmentSelectWidget : public UUserWidget
 protected:
 	virtual void NativeOnInitialized() override;
 	virtual void NativeDestruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 public:
 	void SetupOptions(const TArray<FT10AugmentData>& InOptions);
@@ -47,10 +49,17 @@ protected:
 
 private:
 	void BuildSelectionLayout();
-	void FadeTo(float TargetOpacity, float Duration, FSimpleDelegate OnFinished);
+	void FadeTo(float TargetOpacity, float Duration, FSimpleDelegate OnFinished, float Delay = 0.0f);
 	UTextBlock* CreateText(const FText& InText, int32 FontSize, const FLinearColor& Color);
 
 	FTSTicker::FDelegateHandle FadeTicker;
+	int32 SelectedOption = INDEX_NONE;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UOverlay>> CardVisuals;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UOverlay>> CardGlows;
 
 	UFUNCTION()
 	void HandleOption0Clicked();
@@ -72,4 +81,5 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UTextBlock>> DescriptionTexts;
+
 };

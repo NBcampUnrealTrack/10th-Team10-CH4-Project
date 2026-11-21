@@ -59,12 +59,15 @@ namespace
 		return (Size * 4 + 2) / 5;
 	}
 
+	enum class EStatPlateSide { Center, Left, Right };
+
 	class SStatPlate final : public SLeafWidget
 	{
 	public:
-		SLATE_BEGIN_ARGS(SStatPlate) {}
+		SLATE_BEGIN_ARGS(SStatPlate) : _Side(EStatPlateSide::Center) {}
+			SLATE_ARGUMENT(EStatPlateSide, Side)
 		SLATE_END_ARGS()
-		void Construct(const FArguments&) {}
+		void Construct(const FArguments& Args) { Side = Args._Side; }
 
 		FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
 
@@ -73,8 +76,12 @@ namespace
 		{
 			const FVector2f Size(Geometry.GetLocalSize());
 			const float Inset = FMath::Min(48.0f, Size.X * 0.16f);
-			const FVector2f Start(2, 2);
-			TArray<FVector2f> Outline = {Start, {Size.X - 2, 2}, {Size.X - Inset, Size.Y - 2}, {Inset, Size.Y - 2}};
+			const bool bLeft = Side == EStatPlateSide::Left;
+			const bool bRight = Side == EStatPlateSide::Right;
+			const FVector2f Start(bRight ? 0.0f : 2.0f, 2);
+			TArray<FVector2f> Outline = {Start, {bLeft ? Size.X : Size.X - 2, 2},
+				{bLeft ? Size.X : Size.X - Inset, Size.Y - 2},
+				{bRight ? 0.0f : Inset, Size.Y - 2}};
 			TArray<FSlateVertex> Vertices;
 			const FColor Top = FColor::FromHex(TEXT("242321"));
 			const FColor Bottom = FColor::FromHex(TEXT("100F0E"));
@@ -86,11 +93,22 @@ namespace
 			const FSlateBrush* White = FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
 			const FSlateResourceHandle Resource = FSlateApplication::Get().GetRenderer()->GetResourceHandle(*White);
 			FSlateDrawElement::MakeCustomVerts(Elements, Layer, Resource, Vertices, {0, 1, 2, 0, 2, 3}, nullptr, 0, 0);
-			Outline.Add(Start);
+			// The center plate covers the wings' open inner edge.
+			if (bLeft)
+			{
+				Outline = {Outline[2], Outline[3], Outline[0], Outline[1]};
+			}
+			else if (!bRight)
+			{
+				Outline.Add(Start);
+			}
 			FSlateDrawElement::MakeLines(Elements, Layer + 1, Geometry.ToPaintGeometry(), Outline, ESlateDrawEffect::None, DividerColor, true, 4.0f);
 			FSlateDrawElement::MakeLines(Elements, Layer + 2, Geometry.ToPaintGeometry(), MoveTemp(Outline), ESlateDrawEffect::None, PanelEdge, true, 1.5f);
 			return Layer + 2;
 		}
+
+	private:
+		EStatPlateSide Side = EStatPlateSide::Center;
 	};
 
 	class SSummonSeal final : public SLeafWidget
@@ -165,11 +183,12 @@ namespace
 	}
 
 	void AddStatPlate(UWidgetTree& Tree, UCanvasPanel& Board, UWidget* Content,
-		const FVector2D& Position, const FVector2D& Size, int32 ZOrder, float RightContentInset = 0.0f)
+		const FVector2D& Position, const FVector2D& Size, int32 ZOrder,
+		EStatPlateSide Side = EStatPlateSide::Center)
 	{
 		UOverlay* Overlay = Tree.ConstructWidget<UOverlay>();
 		UNativeWidgetHost* Backdrop = Tree.ConstructWidget<UNativeWidgetHost>();
-		Backdrop->SetContent(SNew(SStatPlate));
+		Backdrop->SetContent(SNew(SStatPlate).Side(Side));
 		Backdrop->SetVisibility(ESlateVisibility::HitTestInvisible);
 		UOverlaySlot* BackgroundSlot = Overlay->AddChildToOverlay(Backdrop);
 		BackgroundSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -177,7 +196,6 @@ namespace
 		UOverlaySlot* TextSlot = Overlay->AddChildToOverlay(Content);
 		TextSlot->SetHorizontalAlignment(HAlign_Center);
 		TextSlot->SetVerticalAlignment(VAlign_Center);
-		TextSlot->SetPadding(FMargin(FMath::Max(-RightContentInset, 0.0f), 0, FMath::Max(RightContentInset, 0.0f), 0));
 		UCanvasPanelSlot* PanelSlot = Board.AddChildToCanvas(Sized(Tree, Overlay, Size.X, Size.Y));
 		PanelSlot->SetPosition(Position);
 		PanelSlot->SetAutoSize(true);
@@ -248,14 +266,15 @@ void UT10HUDWidget::BuildCombatLayout()
 	UWidgetTree& Tree = *WidgetTree;
 	BuildStatusRail(*Canvas);
 	UCanvasPanel* StatsBoard = Tree.ConstructWidget<UCanvasPanel>();
+	constexpr float IconGap = 14.0f;
+	constexpr float ValueGap = 14.0f;
 	UHorizontalBox* HealthRow = Tree.ConstructWidget<UHorizontalBox>();
 	AddCell(*HealthRow, MakeLabel(Tree, LOCTEXT("Heart", "♥"), 26,
 		FLinearColor(FColor::FromHex(TEXT("D94136"))), TEXT("HUD_HeartIcon")));
-	AddCell(*HealthRow, MakeLabel(Tree, LOCTEXT("Health", "체력"), TopTextSize(24)), 10);
-	HealthLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(31), TextColor, TEXT("HUD_HealthValue"));
-	AddCell(*HealthRow, HealthLabel, 16);
-	// The central wave plate covers the right edge of the health plate.
-	AddStatPlate(Tree, *StatsBoard, HealthRow, FVector2D(0, 15), FVector2D(415, 76), 0, 55.0f);
+	AddCell(*HealthRow, MakeLabel(Tree, LOCTEXT("Health", "체력"), TopTextSize(24)), IconGap);
+	HealthLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(28), TextColor, TEXT("HUD_HealthValue"));
+	AddCell(*HealthRow, HealthLabel, ValueGap);
+	AddStatPlate(Tree, *StatsBoard, HealthRow, FVector2D(0, 15), FVector2D(415, 76), 0, EStatPlateSide::Left);
 
 	UHorizontalBox* RoundRow = Tree.ConstructWidget<UHorizontalBox>();
 	AddCell(*RoundRow, MakeLabel(Tree, LOCTEXT("Wave", "웨이브"), TopTextSize(29)));
@@ -264,10 +283,11 @@ void UT10HUDWidget::BuildCombatLayout()
 	AddStatPlate(Tree, *StatsBoard, RoundRow, FVector2D(342, 5), FVector2D(356, 86), 2);
 
 	UHorizontalBox* ManaHeading = Tree.ConstructWidget<UHorizontalBox>();
-	AddCell(*ManaHeading, MakeLabel(Tree, LOCTEXT("ManaGem", "◆"), 24, ManaBlue));
+	AddCell(*ManaHeading, MakeLabel(Tree, LOCTEXT("ManaGem", "◆"), 26, ManaBlue));
+	AddCell(*ManaHeading, MakeLabel(Tree, LOCTEXT("Mana", "마나"), TopTextSize(24)), IconGap);
 	ManaLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(28), TextColor, TEXT("HUD_ManaValue"));
-	AddCell(*ManaHeading, ManaLabel, 10);
-	AddStatPlate(Tree, *StatsBoard, ManaHeading, FVector2D(625, 15), FVector2D(415, 76), 0, -55.0f);
+	AddCell(*ManaHeading, ManaLabel, ValueGap);
+	AddStatPlate(Tree, *StatsBoard, ManaHeading, FVector2D(625, 15), FVector2D(415, 76), 0, EStatPlateSide::Right);
 
 	UHorizontalBox* EnemyRow = Tree.ConstructWidget<UHorizontalBox>();
 	AddCell(*EnemyRow, MakeLabel(Tree, LOCTEXT("Enemies", "남은 몬스터"), TopTextSize(24)));

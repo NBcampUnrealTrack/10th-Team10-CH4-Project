@@ -185,7 +185,7 @@ void UT10HUDWidget::OnManaChanged(int32 CurrentMana)
 {
 	if (ManaLabel)
 	{
-		ManaLabel->SetText(FText::Format(NSLOCTEXT("T10HUD", "ManaValueWithCap", "마나  {0}/{1}"),
+		ManaLabel->SetText(FText::Format(NSLOCTEXT("T10HUD", "ManaAmountWithCap", "{0}/{1}"),
 			FText::AsNumber(CurrentMana), FText::AsNumber(AT10GameStateBase::MaxMana)));
 	}
 	if (Gold)

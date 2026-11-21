@@ -7,6 +7,7 @@
 #include "Components/ScaleBox.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
+#include "Components/ButtonSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Overlay.h"
@@ -18,9 +19,10 @@
 
 namespace
 {
-	const FLinearColor Gold(FColor::FromHex(TEXT("DDB46A")));
-	const FLinearColor Ivory(FColor::FromHex(TEXT("F1E1C3")));
-	const FLinearColor Navy(FColor::FromHex(TEXT("152231")));
+	const FLinearColor AugmentGold(FColor::FromHex(TEXT("DDB46A")));
+	const FLinearColor AugmentIvory(FColor::FromHex(TEXT("F1E1C3")));
+	const FLinearColor CardBlack(FColor::FromHex(TEXT("11100E")));
+	const FLinearColor InnerGold(FColor::FromHex(TEXT("795A31")));
 }
 
 void UT10AugmentSelectWidget::NativeOnInitialized()
@@ -57,6 +59,27 @@ void UT10AugmentSelectWidget::NativeDestruct()
 	Super::NativeDestruct();
 }
 
+void UT10AugmentSelectWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+	for (int32 Index = 0; Index < OptionButtons.Num(); ++Index)
+	{
+		const bool bSelected = SelectedOption == Index;
+		const bool bHovered = SelectedOption == INDEX_NONE && OptionButtons[Index]->IsHovered();
+		UOverlay* Visual = CardVisuals[Index];
+		const float Scale = Visual->GetRenderTransform().Scale.X;
+		const float Target = bSelected ? 1.12f : (bHovered ? 1.07f : 1.0f);
+		const float Next = FMath::FInterpTo(Scale, Target, InDeltaTime, 14.0f);
+		if (Next != Scale)
+		{
+			Visual->SetRenderScale(FVector2D(Next));
+		}
+		UOverlay* Glow = CardGlows[Index];
+		const float GlowTarget = bSelected ? 1.0f : (bHovered ? 0.65f : 0.28f);
+		Glow->SetRenderOpacity(FMath::FInterpTo(Glow->GetRenderOpacity(), GlowTarget, InDeltaTime, 14.0f));
+	}
+}
+
 void UT10AugmentSelectWidget::FadeIn()
 {
 	SetRenderOpacity(0.0f);
@@ -65,14 +88,14 @@ void UT10AugmentSelectWidget::FadeIn()
 
 void UT10AugmentSelectWidget::FadeOut(FSimpleDelegate OnFinished)
 {
-	FadeTo(0.0f, 0.4f, MoveTemp(OnFinished));
+	FadeTo(0.0f, 0.4f, MoveTemp(OnFinished), SelectedOption == INDEX_NONE ? 0.0f : 0.16f);
 }
 
-void UT10AugmentSelectWidget::FadeTo(float TargetOpacity, float Duration, FSimpleDelegate OnFinished)
+void UT10AugmentSelectWidget::FadeTo(float TargetOpacity, float Duration, FSimpleDelegate OnFinished, float Delay)
 {
 	FTSTicker::RemoveTicker(FadeTicker);
 	FadeTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this,
-		[this, InitialOpacity = GetRenderOpacity(), TargetOpacity, Duration, Elapsed = 0.0f,
+		[this, InitialOpacity = GetRenderOpacity(), TargetOpacity, Duration, Elapsed = -Delay,
 			OnFinished = MoveTemp(OnFinished)](float DeltaSeconds) mutable
 		{
 			Elapsed += DeltaSeconds;
@@ -96,7 +119,7 @@ void UT10AugmentSelectWidget::SetupOptions(const TArray<FT10AugmentData>& InOpti
 		const bool bHasOption = InOptions.IsValidIndex(Index);
 
 		// 버튼을 감싼 카드까지 숨겨야 빈 자리가 남지 않음
-		if (UWidget* Card = OptionButtons[Index]->GetParent())
+		if (UWidget* Card = CardVisuals[Index]->GetParent())
 		{
 			Card->SetVisibility(bHasOption ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		}
@@ -109,7 +132,7 @@ void UT10AugmentSelectWidget::SetupOptions(const TArray<FT10AugmentData>& InOpti
 		const FT10AugmentData& Option = InOptions[Index];
 		NameTexts[Index]->SetText(Option.DisplayName);
 		DescriptionTexts[Index]->SetText(Option.Description);
-		GroupTexts[Index]->SetText(GetOptionGroupInfo(Option));
+		GroupTexts[Index]->SetText(GetGroupName(Option.Group));
 	}
 
 	OnOptionsUpdated(InOptions);
@@ -142,26 +165,32 @@ FLinearColor UT10AugmentSelectWidget::GetGroupColor(ET10AugmentGroup Group)
 
 void UT10AugmentSelectWidget::SelectOption(int32 OptionIndex)
 {
+	if (SelectedOption != INDEX_NONE || !OptionButtons.IsValidIndex(OptionIndex) ||
+		CardVisuals[OptionIndex]->GetParent()->GetVisibility() == ESlateVisibility::Collapsed)
+	{
+		return;
+	}
+
 	UWorld* World = GetWorld();
 	if (UT10AugmentSubsystem* AugmentSubsystem = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr)
 	{
+		SelectedOption = OptionIndex;
+		UButton* Button = OptionButtons[OptionIndex];
+		FButtonStyle Style = Button->GetStyle();
+		const FSlateRoundedBoxBrush Highlight(
+			FLinearColor(FColor::FromHex(TEXT("493019"))), 14.0f, AugmentIvory, 3.5f);
+		Style.SetNormal(Highlight).SetHovered(Highlight).SetPressed(Highlight);
+		Button->SetStyle(Style);
 		AugmentSubsystem->SelectAugment(OptionIndex);
 	}
 }
 
 void UT10AugmentSelectWidget::BuildSelectionLayout()
 {
-	UBorder* Background = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Background->SetBrush(FSlateRoundedBoxBrush(FLinearColor(FColor::FromHex(TEXT("101722"))), 14.0f, Gold, 2.0f));
-	Background->SetPadding(FMargin(24.0f, 20.0f, 24.0f, 26.0f));
-	Background->SetHorizontalAlignment(HAlign_Center);
-	Background->SetVerticalAlignment(VAlign_Center);
-	WidgetTree->RootWidget = Background;
+	UVerticalBox* Layout = WidgetTree->ConstructWidget<UVerticalBox>();
+	WidgetTree->RootWidget = Layout;
 
-	UVerticalBox* Layout = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	Background->SetContent(Layout);
-
-	UTextBlock* TitleText = CreateText(FText::FromString(TEXT("증강 선택")), 38, Gold);
+	UTextBlock* TitleText = CreateText(FText::FromString(TEXT("증강 선택")), 38, AugmentGold);
 	UVerticalBoxSlot* TitleSlot = Layout->AddChildToVerticalBox(TitleText);
 	TitleSlot->SetHorizontalAlignment(HAlign_Center);
 	TitleSlot->SetPadding(FMargin(0, 0, 0, 8));
@@ -170,7 +199,7 @@ void UT10AugmentSelectWidget::BuildSelectionLayout()
 	const auto AddRule = [&]()
 	{
 		UBorder* Line = WidgetTree->ConstructWidget<UBorder>();
-		Line->SetBrush(FSlateRoundedBoxBrush(Gold, 1.0f));
+		Line->SetBrush(FSlateRoundedBoxBrush(AugmentGold, 1.0f));
 		USizeBox* RuleSize = WidgetTree->ConstructWidget<USizeBox>();
 		RuleSize->SetWidthOverride(84.0f);
 		RuleSize->SetHeightOverride(2.0f);
@@ -178,7 +207,7 @@ void UT10AugmentSelectWidget::BuildSelectionLayout()
 		Divider->AddChildToHorizontalBox(RuleSize)->SetVerticalAlignment(VAlign_Center);
 	};
 	AddRule();
-	Divider->AddChildToHorizontalBox(CreateText(FText::FromString(TEXT("◆")), 14, Gold))
+	Divider->AddChildToHorizontalBox(CreateText(FText::FromString(TEXT("◆")), 14, AugmentGold))
 		->SetPadding(FMargin(9, 0));
 	AddRule();
 	UVerticalBoxSlot* DividerSlot = Layout->AddChildToVerticalBox(Divider);
@@ -188,37 +217,83 @@ void UT10AugmentSelectWidget::BuildSelectionLayout()
 	UHorizontalBox* OptionRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	Layout->AddChildToVerticalBox(OptionRow);
 
+	FButtonStyle CardStyle;
+	CardStyle.SetNormal(FSlateRoundedBoxBrush(CardBlack, 14.0f, AugmentGold, 2.0f));
+	CardStyle.SetHovered(FSlateRoundedBoxBrush(FLinearColor(FColor::FromHex(TEXT("261C11"))), 14.0f, AugmentIvory, 3.0f));
+	CardStyle.SetPressed(FSlateRoundedBoxBrush(FLinearColor(FColor::FromHex(TEXT("382818"))), 14.0f, AugmentGold, 3.0f));
+	CardStyle.SetNormalPadding(FMargin(7));
+	CardStyle.SetPressedPadding(FMargin(7));
+
 	for (int32 Index = 0; Index < T10Augment::OptionCount; ++Index)
 	{
 		USizeBox* Card = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		Card->SetWidthOverride(310.0f);
-		Card->SetMinDesiredHeight(265.0f);
+		Card->SetWidthOverride(300.0f);
+		Card->SetMinDesiredHeight(380.0f);
 		UHorizontalBoxSlot* CardSlot = OptionRow->AddChildToHorizontalBox(Card);
-		CardSlot->SetPadding(FMargin(12.0f));
+		CardSlot->SetPadding(FMargin(20.0f, 12.0f));
 
 		UButton* OptionButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		FButtonStyle Style;
-		Style.SetNormal(FSlateRoundedBoxBrush(Navy, 10.0f, Gold, 1.5f));
-		Style.SetHovered(FSlateRoundedBoxBrush(FLinearColor(FColor::FromHex(TEXT("392E23"))), 10.0f, Ivory, 2.0f));
-		Style.SetPressed(FSlateRoundedBoxBrush(FLinearColor(FColor::FromHex(TEXT("584021"))), 10.0f, Gold, 2.0f));
-		Style.SetNormalPadding(FMargin(16, 18));
-		Style.SetPressedPadding(FMargin(16, 18));
-		OptionButton->SetStyle(Style);
-		Card->SetContent(OptionButton);
+		OptionButton->SetStyle(CardStyle);
+		UOverlay* Visual = WidgetTree->ConstructWidget<UOverlay>();
+		Visual->SetRenderTransformPivot(FVector2D(0.5, 0.5));
+		Card->SetContent(Visual);
+
+		UOverlay* Glow = WidgetTree->ConstructWidget<UOverlay>();
+		Glow->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Glow->SetRenderOpacity(0.28f);
+		const auto AddHalo = [&](float Spread, float Opacity)
+		{
+			UBorder* Halo = WidgetTree->ConstructWidget<UBorder>();
+			FLinearColor Tint = AugmentGold;
+			Tint.A = Opacity;
+			Halo->SetBrush(FSlateRoundedBoxBrush(FLinearColor::Transparent, 14.0f + Spread, Tint, 3.0f));
+			UOverlaySlot* HaloSlot = Glow->AddChildToOverlay(Halo);
+			HaloSlot->SetHorizontalAlignment(HAlign_Fill);
+			HaloSlot->SetVerticalAlignment(VAlign_Fill);
+			HaloSlot->SetPadding(FMargin(-Spread));
+		};
+		AddHalo(7.0f, 0.13f);
+		AddHalo(4.5f, 0.27f);
+		AddHalo(2.0f, 0.56f);
+		UOverlaySlot* GlowSlot = Visual->AddChildToOverlay(Glow);
+		GlowSlot->SetHorizontalAlignment(HAlign_Fill);
+		GlowSlot->SetVerticalAlignment(VAlign_Fill);
+		UOverlaySlot* ButtonSlot = Visual->AddChildToOverlay(OptionButton);
+		ButtonSlot->SetHorizontalAlignment(HAlign_Fill);
+		ButtonSlot->SetVerticalAlignment(VAlign_Fill);
+		CardVisuals.Add(Visual);
+		CardGlows.Add(Glow);
 
 		UVerticalBox* CardContent = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		OptionButton->SetContent(CardContent);
-		CardContent->SetVisibility(ESlateVisibility::HitTestInvisible);
+		UBorder* InnerFrame = WidgetTree->ConstructWidget<UBorder>();
+		InnerFrame->SetBrush(FSlateRoundedBoxBrush(FLinearColor::Transparent, 8.0f, InnerGold, 1.0f));
+		InnerFrame->SetPadding(FMargin(13.0f, 17.0f));
+		InnerFrame->SetVerticalAlignment(VAlign_Center);
+		InnerFrame->SetVisibility(ESlateVisibility::HitTestInvisible);
+		InnerFrame->SetContent(CardContent);
+		UButtonSlot* FrameSlot = CastChecked<UButtonSlot>(OptionButton->SetContent(InnerFrame));
+		FrameSlot->SetHorizontalAlignment(HAlign_Fill);
+		FrameSlot->SetVerticalAlignment(VAlign_Fill);
 
-		UTextBlock* GroupText = CreateText(FText::GetEmpty(), 15, Gold);
+		UTextBlock* GroupText = CreateText(FText::GetEmpty(), 15, AugmentGold);
 		GroupText->SetAutoWrapText(true);
-		CardContent->AddChildToVerticalBox(GroupText)->SetPadding(FMargin(0, 0, 0, 14));
+		CardContent->AddChildToVerticalBox(GroupText)->SetPadding(FMargin(0, 0, 0, 12));
 
-		UTextBlock* NameText = CreateText(FText::GetEmpty(), 26, Ivory);
+		UTextBlock* NameText = CreateText(FText::GetEmpty(), 28, AugmentGold);
 		NameText->SetAutoWrapText(true);
-		CardContent->AddChildToVerticalBox(NameText)->SetPadding(FMargin(0, 0, 0, 12));
+		CardContent->AddChildToVerticalBox(NameText)->SetPadding(FMargin(0, 0, 0, 16));
 
-		UTextBlock* DescriptionText = CreateText(FText::GetEmpty(), 18, Ivory);
+		UBorder* CardRule = WidgetTree->ConstructWidget<UBorder>();
+		CardRule->SetBrush(FSlateRoundedBoxBrush(InnerGold, 1.0f));
+		USizeBox* RuleSize = WidgetTree->ConstructWidget<USizeBox>();
+		RuleSize->SetWidthOverride(72.0f);
+		RuleSize->SetHeightOverride(2.0f);
+		RuleSize->SetContent(CardRule);
+		UVerticalBoxSlot* CardRuleSlot = CardContent->AddChildToVerticalBox(RuleSize);
+		CardRuleSlot->SetHorizontalAlignment(HAlign_Center);
+		CardRuleSlot->SetPadding(FMargin(0, 0, 0, 16));
+
+		UTextBlock* DescriptionText = CreateText(FText::GetEmpty(), 19, AugmentIvory);
 		DescriptionText->SetAutoWrapText(true);
 		CardContent->AddChildToVerticalBox(DescriptionText);
 

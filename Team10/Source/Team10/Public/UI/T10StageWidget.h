@@ -66,4 +66,7 @@ private:
 	void OnStageSixClicked();
 	UFUNCTION()
 	void ConfirmStage();
+
+	UFUNCTION()
+	void ReturnToTitle();
 };
