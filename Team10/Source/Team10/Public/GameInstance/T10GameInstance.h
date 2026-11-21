@@ -57,6 +57,7 @@ private:
 
 	void SetTransitionPhase(EScreenTransition Phase);
 	bool TickTransition(float DeltaSeconds);
+	void PrecacheStageTowerVisuals(UWorld& World);
 	bool AddTransitionOverlay(float Opacity);
 	void RemoveTransitionOverlay();
 	TSharedRef<SWidget> MakeTransitionOverlay(TSharedPtr<SWidget>& OutArtwork) const;
@@ -71,12 +72,14 @@ private:
 	TSharedPtr<SWidget> TransitionArtwork;
 	TWeakObjectPtr<UGameViewportClient> TransitionViewport;
 	TWeakObjectPtr<UWorld> LoadedStageWorld;
+	TWeakObjectPtr<AActor> ShaderWarmupActor;
 	TFunction<void()> PendingMenuSwap;
 	FName PendingLevel = NAME_None;
 	FTSTicker::FDelegateHandle TransitionTicker;
 	EScreenTransition ScreenTransition = EScreenTransition::Idle;
 	float TransitionElapsed = 0.0f;
 	int32 ShaderIdleFrames = 0;
+	bool bStageVisualsQueued = false;
 
 	// 선택한 스테이지 ID (정보)
 	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")

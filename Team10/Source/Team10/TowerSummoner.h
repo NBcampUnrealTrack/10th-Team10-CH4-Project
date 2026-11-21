@@ -40,6 +40,7 @@ public:
     ATowerBase* GetPendingTower() const;
 
     bool CanResummonTower(const ATowerBase& Tower) const;
+    void PrecacheLegendaryVisuals(AActor& Host, TSet<UClass*>& PreparedClasses) const;
     ATowerBase* TryResummonTower(ATowerBase& Tower);
 
     UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Tower|Summon")
