@@ -6,6 +6,8 @@
 #include "DataTable/T10TimeOfDayData.h"
 #include "T10GameModeBase.generated.h"
 
+class UParticleSystem;
+
 
 UCLASS()
 class TEAM10_API AT10GameModeBase : public AGameModeBase
@@ -63,6 +65,10 @@ private:
 	void ApplyGameSpeed(float NewSpeed);
 	bool IsGameOverPhase(ET10GamePhase Phase) const;
 	void SetupTimeOfDay();
+	void AddNightPlacementLighting();
+
+	UPROPERTY()
+	TObjectPtr<UParticleSystem> NightFireflyEffect;
 
 	FName CurrentStageId = NAME_None;
 #pragma region SettingValue
