@@ -9,6 +9,7 @@
 #include "Kismet/GameplayStatics.h"
 
 #include "Components/CapsuleComponent.h"
+#include "PaperFlipbook.h"
 #include "PaperFlipbookComponent.h"
 #include "Components/SplineComponent.h"
 
@@ -19,6 +20,7 @@
 
 namespace
 {
+    constexpr double EnemySpriteScale = 1.5;
     constexpr float EnemyHealthScale = 0.8f;
     constexpr float EnemyMoveSpeedScale = 0.9f;
     constexpr float EnemyBaseDamageScale = 0.8f;
@@ -70,8 +72,36 @@ void AEnemy::BeginPlay()
 
     if (IsValid(Sprite.Get()))
     {
-        Sprite->SetRelativeScale3D(Sprite->GetRelativeScale3D() * 1.5);
+        Sprite->SetRelativeScale3D(Sprite->GetRelativeScale3D() * EnemySpriteScale);
         Sprite->SetRelativeRotation(SpriteRotationOffset);
+
+        const UPaperFlipbook* Flipbook = Sprite->GetFlipbook();
+        if (Flipbook && Flipbook->GetNumFrames() > 0)
+        {
+            const double CurrentFoot = Flipbook->GetRenderBounds()
+                .TransformBy(Sprite->GetRelativeTransform()).GetBox().Min.Z;
+            SpriteFootHeight = CurrentFoot;
+            static const TSoftClassPtr<AEnemy> SkeletonClass(
+                FSoftObjectPath(TEXT("/Game/Enemy/BP/Skeleton.Skeleton_C")));
+            const UClass* ReferenceClass = SkeletonClass.LoadSynchronous();
+            if (ReferenceClass && GetClass() != ReferenceClass)
+            {
+                const AEnemy* Reference = ReferenceClass->GetDefaultObject<AEnemy>();
+                UPaperFlipbookComponent* ReferenceSprite = Reference->Sprite.Get();
+                const UPaperFlipbook* ReferenceFlipbook = ReferenceSprite ? ReferenceSprite->GetFlipbook() : nullptr;
+                if (ReferenceFlipbook && ReferenceFlipbook->GetNumFrames() > 0)
+                {
+                    FTransform ReferenceTransform = ReferenceSprite->GetRelativeTransform();
+                    ReferenceTransform.SetScale3D(ReferenceTransform.GetScale3D() * EnemySpriteScale);
+                    ReferenceTransform.SetRotation(Reference->SpriteRotationOffset.Quaternion());
+
+                    const double ReferenceFoot = ReferenceFlipbook->GetRenderBounds()
+                        .TransformBy(ReferenceTransform).GetBox().Min.Z;
+                    Sprite->AddRelativeLocation(FVector(0.0, 0.0, ReferenceFoot - CurrentFoot));
+                    SpriteFootHeight = ReferenceFoot;
+                }
+            }
+        }
     }
 
     DistanceAlongPath = 0.0f;
@@ -356,11 +386,32 @@ void AEnemy::UpdatePathTransform()
         return;
     }
 
-    const FVector NewLocation =
+    FVector NewLocation =
         Path->Spline->GetLocationAtDistanceAlongSpline(
             DistanceAlongPath,
             ESplineCoordinateSpace::World
         );
+
+    if (SpriteFootHeight.IsSet())
+    {
+        // The spline still controls the route and the distance traveled.
+        constexpr double GroundSearchAbove = 60.0;
+        constexpr double GroundSearchBelow = 240.0;
+        constexpr double MinimumGroundNormalZ = 0.35;
+        FHitResult Ground;
+        const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(EnemyPathGround), true, this);
+        if (GetWorld()->LineTraceSingleByObjectType(
+                Ground, NewLocation + FVector(0.0, 0.0, GroundSearchAbove),
+                NewLocation - FVector(0.0, 0.0, GroundSearchBelow),
+                FCollisionObjectQueryParams(ECC_WorldStatic), QueryParams) &&
+            !Ground.bStartPenetrating && Ground.ImpactNormal.Z >= MinimumGroundNormalZ)
+        {
+            const double FootOffset = SpriteFootHeight.GetValue() * GetActorScale3D().Z;
+            PathHeightCorrection = Ground.ImpactPoint.Z - NewLocation.Z - FootOffset;
+        }
+        // Keep the last valid correction over gaps and at the path exit.
+        NewLocation.Z += PathHeightCorrection;
+    }
 
     FVector MoveDirection =
         Path->Spline->GetDirectionAtDistanceAlongSpline(

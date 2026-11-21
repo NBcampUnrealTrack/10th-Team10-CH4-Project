@@ -1,6 +1,7 @@
 ﻿#include "Controller/T10MenuPlayerController.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/Button.h"
+#include "GameInstance/T10GameInstance.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "UI/T10TitleWidget.h"
@@ -42,6 +43,10 @@ void AT10MenuPlayerController::BeginPlay()
 		{
 			// 만든 위젯을 화면에 띄운다
 			MainMenuWidget->AddToViewport();
+			if (UT10GameInstance* Instance = GetGameInstance<UT10GameInstance>())
+			{
+				Instance->RevealMenu();
+			}
 		}
 	}
 	else
@@ -85,6 +90,24 @@ void AT10MenuPlayerController::ShowTitleWidget()
 }
 
 void AT10MenuPlayerController::ShowStageWidget()
+{
+	if (UT10GameInstance* Instance = GetGameInstance<UT10GameInstance>())
+	{
+		const TWeakObjectPtr<AT10MenuPlayerController> Menu(this);
+		Instance->FadeBetweenMenus([Menu]()
+		{
+			if (AT10MenuPlayerController* Controller = Menu.Get())
+			{
+				Controller->DisplayStageWidget();
+			}
+		});
+		return;
+	}
+
+	DisplayStageWidget();
+}
+
+void AT10MenuPlayerController::DisplayStageWidget()
 {
 	if (!StageWidgetClass)
 	{

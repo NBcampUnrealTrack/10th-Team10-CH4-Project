@@ -1,8 +1,14 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
+#include "Containers/Ticker.h"
 #include "Engine/GameInstance.h"
 #include "T10GameInstance.generated.h"
+
+class SWidget;
+class UGameViewportClient;
+class UTexture2D;
+struct FSlateBrush;
 
 UCLASS()
 class TEAM10_API UT10GameInstance : public UGameInstance
@@ -10,6 +16,13 @@ class TEAM10_API UT10GameInstance : public UGameInstance
 	GENERATED_BODY()
 	
 public:
+	UT10GameInstance();
+	virtual void Init() override;
+	virtual void Shutdown() override;
+
+	void RevealMenu();
+	void FadeBetweenMenus(TFunction<void()> SwapMenu);
+
 	UFUNCTION(BlueprintCallable, Category = "T10|Stage")
 	void StartStage(FName StageId, FName LevelName);
 
@@ -31,6 +44,36 @@ public:
 	bool IsStageCleared(FName StageId) const { return ClearedStageIds.Contains(StageId); }
 
 private:
+	enum class EScreenTransition : uint8
+	{
+		Idle,
+		FadeToBlack,
+		ShowLoading,
+		Travel,
+		FadeFromBlack
+	};
+
+	void SetTransitionPhase(EScreenTransition Phase);
+	bool TickTransition(float DeltaSeconds);
+	bool AddTransitionOverlay(float Opacity);
+	void RemoveTransitionOverlay();
+	TSharedRef<SWidget> MakeTransitionOverlay(TSharedPtr<SWidget>& OutArtwork) const;
+	void HandleMapLoaded(UWorld* LoadedWorld);
+	void HandleTravelFailure(UWorld* World, ETravelFailure::Type Failure, const FString& Error);
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> LoadingArtworkTexture;
+
+	TSharedPtr<FSlateBrush> LoadingArtworkBrush;
+	TSharedPtr<SWidget> TransitionOverlay;
+	TSharedPtr<SWidget> TransitionArtwork;
+	TWeakObjectPtr<UGameViewportClient> TransitionViewport;
+	TFunction<void()> PendingMenuSwap;
+	FName PendingLevel = NAME_None;
+	FTSTicker::FDelegateHandle TransitionTicker;
+	EScreenTransition ScreenTransition = EScreenTransition::Idle;
+	float TransitionElapsed = 0.0f;
+
 	// 선택한 스테이지 ID (정보)
 	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")
 	FName SelectedStageId = NAME_None; 

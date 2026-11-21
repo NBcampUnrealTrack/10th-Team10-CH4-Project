@@ -1,5 +1,4 @@
 #include "UI/T10HUDWidget.h"
-#include "Feedback/T10RoundWidget.h"
 #include "GameState/T10GameStateBase.h"
 #include "Augment/T10AugmentPanelWidget.h"
 #include "Components/Button.h"
@@ -9,7 +8,6 @@
 #include "Blueprint/UserWidget.h"
 #include "GameMode/T10GameModeBase.h"
 #include "GameMode/T10GamePhase.h"
-#include "DataTable/T10TimeOfDayData.h"
 #include "Blueprint/SlateBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -51,6 +49,14 @@ void UT10HUDWidget::NativeConstruct()
 	Super::NativeConstruct();
 	SetVisibility(ESlateVisibility::Visible);
 
+	if (UWidget* Hourglass = GetWidgetFromName(TEXT("Time_Image")))
+	{
+		Hourglass->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (Time)
+	{
+		Time->SetVisibility(ESlateVisibility::Collapsed);
+	}
 
 	UWorld* World = GetWorld();
 	UButton* SummonButton = Cast<UButton>(GetWidgetFromName(TEXT("Build_Button")));
@@ -128,13 +134,11 @@ void UT10HUDWidget::NativeConstruct()
 	}
 
 	T10GameStateBase->OnPhaseChanged.AddDynamic(this, &UT10HUDWidget::OnPhaseChanged);
-	T10GameStateBase->OnWaveChanged.AddDynamic(this, &UT10HUDWidget::OnWaveChanged);
 	T10GameStateBase->OnBaseHPChanged.AddDynamic(this, &UT10HUDWidget::OnBaseHPChanged);
 	T10GameStateBase->OnManaChanged.AddDynamic(this, &UT10HUDWidget::OnManaChanged);
 	T10GameStateBase->OnRemainingEnemyChanged.AddDynamic(this, &UT10HUDWidget::OnRemainingEnemyChanged);
 	T10GameStateBase->OnGameSpeedChanged.AddDynamic(this, &UT10HUDWidget::OnGameSpeedChanged);
 	T10GameStateBase->OnPausedChanged.AddDynamic(this, &UT10HUDWidget::OnPausedChanged);
-	T10GameStateBase->OnTimeOfDayChanged.AddDynamic(this, &UT10HUDWidget::OnTimeOfDayChanged);
 
 	OnBaseHPChanged(T10GameStateBase->GetBaseHP(), T10GameStateBase->GetMaxBaseHP());
 
@@ -142,30 +146,6 @@ void UT10HUDWidget::NativeConstruct()
 
 	OnRemainingEnemyChanged(T10GameStateBase->GetRemainingEnemyCount());
 
-	OnTimeOfDayChanged(T10GameStateBase->GetTimeOfDay());
-
-	AddRoundPanel(*T10GameStateBase);
-}
-
-void UT10HUDWidget::AddRoundPanel(AT10GameStateBase& GameState)
-{
-	UCanvasPanel* RootCanvas = Cast<UCanvasPanel>(GetRootWidget());
-	if (RoundPanel || !RootCanvas)
-	{
-		return;
-	}
-
-	RoundPanel = CreateWidget<UT10RoundWidget>(this, UT10RoundWidget::StaticClass());
-	if (!RoundPanel)
-	{
-		return;
-	}
-
-	UCanvasPanelSlot* PanelSlot = RootCanvas->AddChildToCanvas(RoundPanel);
-	PanelSlot->SetAutoSize(true);
-	PanelSlot->SetPosition(FVector2D(24.0, 24.0));
-	RoundPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
-	RoundPanel->Bind(&GameState);
 }
 
 void UT10HUDWidget::EnsureAugmentPanel()
@@ -204,10 +184,6 @@ void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhas
 	CancelPlacementDrag();
 	ReleasePlacementMouseCapture();
 	HideTowerInfo();
-}
-
-void UT10HUDWidget::OnWaveChanged(int32 CurrentWave, int32 MaxValue)
-{
 }
 
 void UT10HUDWidget::OnBaseHPChanged(int32 CurrentHP, int32 MaxHP)
@@ -260,19 +236,6 @@ void UT10HUDWidget::OnPausedChanged(bool bNetPaused)
 		ReleasePlacementMouseCapture();
 		HideTowerInfo();
 	}
-}
-
-void UT10HUDWidget::OnTimeOfDayChanged(ET10TimeOfDay NewTimeOfDay)
-{
-	AT10GameStateBase* GS = GetWorld()->GetGameState<AT10GameStateBase>();
-
-	if (!GS || !Time)
-	{
-		return;
-	}
-
-	const FT10TimeOfDayData TimeData = GS->GetTimeOfDayData();
-	Time->SetText(TimeData.DisplayName);
 }
 
 void UT10HUDWidget::HandleSummonClicked()
@@ -707,13 +670,11 @@ void UT10HUDWidget::NativeDestruct()
 	if (T10GameStateBase)
 	{
 		T10GameStateBase->OnPhaseChanged.RemoveDynamic(this, &UT10HUDWidget::OnPhaseChanged);
-		T10GameStateBase->OnWaveChanged.RemoveDynamic(this, &UT10HUDWidget::OnWaveChanged);
 		T10GameStateBase->OnBaseHPChanged.RemoveDynamic(this, &UT10HUDWidget::OnBaseHPChanged);
 		T10GameStateBase->OnManaChanged.RemoveDynamic(this, &UT10HUDWidget::OnManaChanged);
 		T10GameStateBase->OnRemainingEnemyChanged.RemoveDynamic(this, &UT10HUDWidget::OnRemainingEnemyChanged);
 		T10GameStateBase->OnGameSpeedChanged.RemoveDynamic(this, &UT10HUDWidget::OnGameSpeedChanged);
 		T10GameStateBase->OnPausedChanged.RemoveDynamic(this, &UT10HUDWidget::OnPausedChanged);
-		T10GameStateBase->OnTimeOfDayChanged.RemoveDynamic(this, &UT10HUDWidget::OnTimeOfDayChanged);
 	}
 
 	Super::NativeDestruct();
