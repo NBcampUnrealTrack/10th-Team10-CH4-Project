@@ -59,6 +59,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "T10|Mana")
 	int32 GetMana() const { return Mana; }
 
+	static constexpr int32 MaxMana = 500;
+
 	UFUNCTION(BlueprintPure, Category = "T10|Team")
 	float GetGameSpeed() const { return GameSpeed; }
 

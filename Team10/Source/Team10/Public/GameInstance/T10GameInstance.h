@@ -22,6 +22,7 @@ public:
 
 	void RevealMenu();
 	void FadeBetweenMenus(TFunction<void()> SwapMenu);
+	bool IsStageEntryPending() const;
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Stage")
 	void StartStage(FName StageId, FName LevelName);
@@ -50,6 +51,7 @@ private:
 		FadeToBlack,
 		ShowLoading,
 		Travel,
+		WarmUpShaders,
 		FadeFromBlack
 	};
 
@@ -68,11 +70,13 @@ private:
 	TSharedPtr<SWidget> TransitionOverlay;
 	TSharedPtr<SWidget> TransitionArtwork;
 	TWeakObjectPtr<UGameViewportClient> TransitionViewport;
+	TWeakObjectPtr<UWorld> LoadedStageWorld;
 	TFunction<void()> PendingMenuSwap;
 	FName PendingLevel = NAME_None;
 	FTSTicker::FDelegateHandle TransitionTicker;
 	EScreenTransition ScreenTransition = EScreenTransition::Idle;
 	float TransitionElapsed = 0.0f;
+	int32 ShaderIdleFrames = 0;
 
 	// 선택한 스테이지 ID (정보)
 	UPROPERTY(VisibleInstanceOnly, Category = "T10|Debug")

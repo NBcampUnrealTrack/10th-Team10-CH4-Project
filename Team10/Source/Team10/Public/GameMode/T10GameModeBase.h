@@ -58,6 +58,8 @@ private:
 #pragma endregion
 
 private:
+	friend class UT10GameInstance;
+	void StartStagePhase();
 	void CheckWaveClear();
 	void HandleWaveCleared();
 	bool IsAugmentWave(int32 Wave) const;
