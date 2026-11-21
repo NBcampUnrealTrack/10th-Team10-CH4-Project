@@ -3,14 +3,11 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "GameMode/T10GamePhase.h"
-#include "DataTable/T10TimeOfDayData.h"
 #include "T10HUDWidget.generated.h"
 
 class ATowerBase;
 class ATargetPoint;
 class AT10GameModeBase;
-class AT10GameStateBase;
-class UT10RoundWidget;
 class UT10AugmentPanelWidget;
 class UButton;
 class UImage;
@@ -49,8 +46,6 @@ public:
 	UFUNCTION()
 	void OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase);
 	UFUNCTION()
-	void OnWaveChanged(int32 CurrentWave, int32 MaxValue);
-	UFUNCTION()
 	void OnBaseHPChanged(int32 CurrentHP, int32 MaxHP);
 	UFUNCTION()
 	void OnManaChanged(int32 CurrentMana);
@@ -60,9 +55,6 @@ public:
 	void OnGameSpeedChanged(float NewSpeed);
 	UFUNCTION()
 	void OnPausedChanged(bool bNetPaused);
-	UFUNCTION()
-	void OnTimeOfDayChanged(ET10TimeOfDay NewTimeOfDay);
-
 	UFUNCTION()
 	void OnClickedPauseButton();
 	UFUNCTION()
@@ -127,12 +119,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPrimitiveComponent> RelocationPreview;
-
-	// Top-left round display ("Round 3 / 30" and the current phase)
-	void AddRoundPanel(AT10GameStateBase& GameState);
-
-	UPROPERTY(Transient)
-	TObjectPtr<UT10RoundWidget> RoundPanel;
 
 	TWeakObjectPtr<ATowerBase> PendingTower;
 	TWeakObjectPtr<ATowerBase> DraggedTower;

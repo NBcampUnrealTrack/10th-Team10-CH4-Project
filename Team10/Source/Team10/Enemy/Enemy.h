@@ -110,6 +110,8 @@ private:
 
     TArray<FActiveSlow> ActiveSlows;
 	float DistanceAlongPath = 0.0f;
+	TOptional<double> SpriteFootHeight;
+	double PathHeightCorrection = 0.0;
 
 	void UpdatePathTransform();
 

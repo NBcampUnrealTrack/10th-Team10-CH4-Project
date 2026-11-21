@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Containers/Ticker.h"
 #include "Augment/T10AugmentTypes.h"
 #include "T10AugmentSelectWidget.generated.h"
 
@@ -17,9 +18,12 @@ class TEAM10_API UT10AugmentSelectWidget : public UUserWidget
 
 protected:
 	virtual void NativeOnInitialized() override;
+	virtual void NativeDestruct() override;
 
 public:
 	void SetupOptions(const TArray<FT10AugmentData>& InOptions);
+	void FadeIn();
+	void FadeOut(FSimpleDelegate OnFinished);
 
 	// 카드를 누르면 호출 (0~2)
 	UFUNCTION(BlueprintCallable, Category = "T10|Augment")
@@ -44,7 +48,10 @@ protected:
 
 private:
 	void BuildTempLayout();
+	void FadeTo(float TargetOpacity, float Duration, FSimpleDelegate OnFinished);
 	UTextBlock* CreateText(const FText& InText, int32 FontSize, const FLinearColor& Color);
+
+	FTSTicker::FDelegateHandle FadeTicker;
 
 	UFUNCTION()
 	void HandleOption0Clicked();

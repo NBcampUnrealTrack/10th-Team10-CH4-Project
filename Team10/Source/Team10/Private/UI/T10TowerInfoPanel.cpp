@@ -316,7 +316,7 @@ bool UT10HUDWidget::IsPointerOverHUDControl(const FVector2D& ScreenPosition) con
 	}
 
 	for (const FName ControlName : {FName(TEXT("Build_1")), FName(TEXT("Build_Button")), FName(TEXT("Pause")),
-		FName(TEXT("Retry")), FName(TEXT("DoubleSpeed")), FName(TEXT("Wave")), FName(TEXT("Time")),
+		FName(TEXT("Retry")), FName(TEXT("DoubleSpeed")), FName(TEXT("Wave")),
 		FName(TEXT("Gold")), FName(TEXT("HP_Bar")), FName(TEXT("Mana"))})
 	{
 		const UWidget* Control = GetWidgetFromName(ControlName);
