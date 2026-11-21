@@ -1,7 +1,7 @@
 ﻿#include "UI/T10HUDWidget.h"
 
 #include "Blueprint/WidgetTree.h"
-#include "Augment/T10AugmentPanelWidget.h"
+#include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/NativeWidgetHost.h"
@@ -16,11 +16,12 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
-#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SConstraintCanvas.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SNullWidget.h"
+#include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
 #include "../../TowerBase.h"
 #include "../../TowerSummoner.h"
@@ -29,13 +30,19 @@
 
 namespace
 {
-	const FVector2D PanelSize(384, 222);
+	constexpr float ActionHeight = 40;
+	constexpr float ActionGap = 6;
+	const FVector2D PanelSize(384, 198 + ActionHeight + ActionGap);
 	constexpr float PanelScale = 1.5f;
-	const FLinearColor Navy(FColor::FromHex(TEXT("102B53")));
-	const FLinearColor GoldBorder(FColor::FromHex(TEXT("CE9B36")));
-	const FLinearColor Paper(FColor::FromHex(TEXT("FFF5E2")));
-	const FLinearColor StatBackground(FColor::FromHex(TEXT("F2E1C1")));
-	const FLinearColor Ink(FColor::FromHex(TEXT("271C14")));
+	const FLinearColor Cream(FColor::FromHex(TEXT("FFF0D1")));
+
+	TSharedRef<SImage> MakePanelArtwork(UTexture2D* Texture, const FVector2D& MinUV, const FVector2D& MaxUV)
+	{
+		const TSharedRef<FSlateBrush> Brush = MakeShared<FSlateBrush>();
+		Brush->SetResourceObject(Texture);
+		Brush->SetUVRegion(FBox2d(MinUV, MaxUV));
+		return SNew(SImage).Image_Lambda([Brush]() { return &Brush.Get(); });
+	}
 
 	TSharedRef<SWidget> MakeTowerPortrait(UTexture2D* Texture, UPaperSprite* Sprite)
 	{
@@ -59,33 +66,24 @@ namespace
 			];
 	}
 
-	TSharedRef<SWidget> MakeTowerStat(const FText& Label, TAttribute<FText> Value)
+	TSharedRef<SWidget> MakeTowerValue(TAttribute<FText> Value, EHorizontalAlignment Alignment)
 	{
-		return SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(StatBackground)
-			.Padding(FMargin(9, 6))
+		return SNew(SScaleBox)
+			.Stretch(EStretch::ScaleToFit)
+			.StretchDirection(EStretchDirection::DownOnly)
+			.HAlign(Alignment)
 			.VAlign(VAlign_Center)
 			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1)
-				[
-					SNew(STextBlock).Text(Label).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12)).ColorAndOpacity(Ink)
-				]
-				+ SHorizontalBox::Slot().AutoWidth()
-				[
-					SNew(STextBlock).Text(MoveTemp(Value)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 13)).ColorAndOpacity(Navy)
-				]
+				SNew(STextBlock).Text(MoveTemp(Value))
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 13)).ColorAndOpacity(Cream)
 			];
 	}
 
 	TSharedRef<SWidget> MakeTowerAction(UTexture2D* Texture, const FText& Label, const FText& Tooltip,
 		TAttribute<bool> Enabled, FOnClicked Clicked)
 	{
-		TSharedRef<FSlateBrush> Brush = MakeShared<FSlateBrush>();
-		Brush->SetResourceObject(Texture);
 		TSharedRef<SWidget> Content = Texture
-			? StaticCastSharedRef<SWidget>(SNew(SImage).Image_Lambda([Brush]() { return &Brush.Get(); }))
+			? StaticCastSharedRef<SWidget>(MakePanelArtwork(Texture, FVector2D(0.067, 0.226), FVector2D(0.933, 0.781)))
 			: StaticCastSharedRef<SWidget>(SNew(STextBlock).Text(Label).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)));
 
 		return SNew(SButton)
@@ -112,13 +110,26 @@ UT10HUDWidget::UT10HUDWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Sell(
-		TEXT("/Game/Team10/UI/TowerPanel/T_TowerSell.T_TowerSell"));
+		TEXT("/Game/Team10/UI/TowerPanel/T_DarkTowerSell.T_DarkTowerSell"));
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Resummon(
-		TEXT("/Game/Team10/UI/TowerPanel/T_TowerResummon.T_TowerResummon"));
+		TEXT("/Game/Team10/UI/TowerPanel/T_DarkTowerResummon.T_DarkTowerResummon"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Panel(
+		TEXT("/Game/Team10/UI/TowerPanel/T_DarkTowerPanel.T_DarkTowerPanel"));
+	TowerPanelTexture = Panel.Object;
 	TowerSellTexture = Sell.Object;
 	TowerResummonTexture = Resummon.Object;
-	static ConstructorHelpers::FClassFinder<UT10AugmentPanelWidget> Augments(TEXT("/Game/Team10/UI/WBP_AugmentPanel"));
-	AugmentPanelClass = Augments.Class;
+	static ConstructorHelpers::FObjectFinder<UTexture2D> AugmentCard(
+		TEXT("/Game/Team10/UI/HUD/T_AugmentCardBack.T_AugmentCardBack"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Sunrise(
+		TEXT("/Game/Team10/UI/HUD/T_WeatherSunrise.T_WeatherSunrise"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Sun(
+		TEXT("/Game/Team10/UI/HUD/T_WeatherSun.T_WeatherSun"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Moon(
+		TEXT("/Game/Team10/UI/HUD/T_WeatherMoon.T_WeatherMoon"));
+	AugmentCardTexture = AugmentCard.Object;
+	WeatherTextures.Add(ET10TimeOfDay::Morning, Sunrise.Object);
+	WeatherTextures.Add(ET10TimeOfDay::Afternoon, Sun.Object);
+	WeatherTextures.Add(ET10TimeOfDay::Dawn, Moon.Object);
 
 	static constexpr const TCHAR* TowerNames[] = {
 		TEXT("NormalAcherTower"), TEXT("NormalCastle"), TEXT("NormalMagicianTower"),
@@ -138,6 +149,13 @@ UT10HUDWidget::UT10HUDWidget(const FObjectInitializer& ObjectInitializer)
 	}
 }
 
+UTexture2D* UT10HUDWidget::FindTowerPortrait(const ATowerBase& Tower) const
+{
+	const UStaticMeshComponent* MeshComponent = Cast<UStaticMeshComponent>(Tower.GetTowerVisual());
+	const UStaticMesh* Mesh = MeshComponent ? MeshComponent->GetStaticMesh() : nullptr;
+	return Mesh ? TowerPortraits.FindRef(Mesh->GetFName()).Get() : nullptr;
+}
+
 void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 {
 	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
@@ -151,7 +169,7 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 		UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(TowerInfoHost);
 		PanelSlot->SetAnchors(FAnchors(1, 1));
 		PanelSlot->SetAlignment(FVector2D(1, 1));
-		PanelSlot->SetPosition(FVector2D(-22, -22));
+		PanelSlot->SetPosition(FVector2D(-23, -222));
 		PanelSlot->SetSize(PanelSize * PanelScale);
 		PanelSlot->SetZOrder(100);
 	}
@@ -171,7 +189,8 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 	const FText SellLabel = LOCTEXT("Sell", "판매");
 	const FText ResummonLabel = LOCTEXT("Resummon", "재소환");
 	const TSharedRef<SWidget> SellButton = MakeTowerAction(TowerSellTexture, SellLabel,
-		FText::Format(LOCTEXT("SellHint", "판매 시 {0} 마나 반환"), ATowerSummoner::SellManaRefund),
+		FText::Format(LOCTEXT("SellHintWithCap", "판매 시 {0} 마나 반환 (현재 마나 {1} 이하에서 판매 가능)"),
+			ATowerSummoner::SellManaRefund, AT10GameStateBase::MaxMana - ATowerSummoner::SellManaRefund),
 		TAttribute<bool>::CreateLambda([Target]() { return Target.IsValid() && Target->CanSell(); }),
 		FOnClicked::CreateLambda([HUD, Target]()
 		{
@@ -204,76 +223,47 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 			return FReply::Handled();
 		}));
 
-	const auto* White = FCoreStyle::Get().GetBrush("WhiteBrush");
-	const UStaticMeshComponent* MeshComponent = Cast<UStaticMeshComponent>(Tower.GetTowerVisual());
-	const UStaticMesh* Mesh = MeshComponent ? MeshComponent->GetStaticMesh() : nullptr;
-	UTexture2D* Portrait = Mesh ? TowerPortraits.FindRef(Mesh->GetFName()).Get() : nullptr;
+	UTexture2D* Portrait = FindTowerPortrait(Tower);
 	UPaperSpriteComponent* Sprite = Tower.GetTowerSprite();
 	const TSharedRef<SWidget> PanelContent = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().FillHeight(1)
 		[
-			SNew(SBorder).BorderImage(White).BorderBackgroundColor(GoldBorder).Padding(2)
+			SNew(SOverlay)
+			+ SOverlay::Slot()
 			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()
+				MakePanelArtwork(TowerPanelTexture, FVector2D(0.040, 0.073), FVector2D(0.960, 0.927))
+			]
+			+ SOverlay::Slot()
+			[
+				SNew(SConstraintCanvas)
+				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(28, 37, 140, 124))
 				[
-					SNew(SBorder).BorderImage(White).BorderBackgroundColor(Navy).HAlign(HAlign_Center).Padding(6)
-					[
-						SNew(STextBlock).Text(LOCTEXT("Title", "타워 정보")).Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
-							.ColorAndOpacity(Paper)
-					]
+					MakeTowerPortrait(Portrait, Sprite ? Sprite->GetSprite() : nullptr)
 				]
-				+ SVerticalBox::Slot().FillHeight(1)
+				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(31, 164, 134, 22))
 				[
-					SNew(SBorder).BorderImage(White).BorderBackgroundColor(Paper).Padding(FMargin(11, 7))
-					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().FillWidth(0.48f).Padding(0, 0, 8, 0)
-						[
-							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().FillHeight(1)
-							[
-								MakeTowerPortrait(Portrait, Sprite ? Sprite->GetSprite() : nullptr)
-							]
-							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4, 0, 0)
-							[
-								SNew(STextBlock).Text(Tower.GetTowerDisplayName())
-									.Font(FCoreStyle::GetDefaultFontStyle("Bold", 13)).ColorAndOpacity(Ink)
-							]
-						]
-						+ SHorizontalBox::Slot().AutoWidth()
-						[
-							SNew(SBox).WidthOverride(1)
-							[
-								SNew(SBorder).BorderImage(White).BorderBackgroundColor(GoldBorder).Padding(0)
-							]
-						]
-						+ SHorizontalBox::Slot().FillWidth(0.52f).Padding(9, 0, 0, 0).VAlign(VAlign_Center)
-						[
-							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 7)
-							[
-								MakeTowerStat(LOCTEXT("Damage", "공격력"), TAttribute<FText>::CreateLambda([Target]()
-								{
-									return Target.IsValid() ? FormatTowerNumber(Target->GetEffectiveAttackDamage()) : FText::GetEmpty();
-								}))
-							]
-							+ SVerticalBox::Slot().AutoHeight()
-							[
-								MakeTowerStat(LOCTEXT("AttackSpeed", "공격속도"), TAttribute<FText>::CreateLambda([Target]()
-								{
-									return Target.IsValid() ? FText::Format(LOCTEXT("AttacksPerSecond", "초당 {0}회"),
-										FormatTowerNumber(1.0f / Target->GetEffectiveAttackInterval())) : FText::GetEmpty();
-								}))
-							]
-						]
-					]
+					MakeTowerValue(TAttribute<FText>(Tower.GetTowerDisplayName()), HAlign_Center)
+				]
+				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(294, 61, 69, 41))
+				[
+					MakeTowerValue(TAttribute<FText>::CreateLambda([Target]()
+					{
+						return Target.IsValid() ? FormatTowerNumber(Target->GetEffectiveAttackDamage()) : FText::GetEmpty();
+					}), HAlign_Right)
+				]
+				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(294, 113, 69, 41))
+				[
+					MakeTowerValue(TAttribute<FText>::CreateLambda([Target]()
+					{
+						return Target.IsValid() ? FText::Format(LOCTEXT("AttacksPerSecond", "초당 {0}회"),
+							FormatTowerNumber(1.0f / Target->GetEffectiveAttackInterval())) : FText::GetEmpty();
+					}), HAlign_Right)
 				]
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, ActionGap, 0, 0)
 		[
-			SNew(SBox).HeightOverride(42)
+			SNew(SBox).HeightOverride(ActionHeight)
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 3, 0)[SellButton]
@@ -310,7 +300,14 @@ bool UT10HUDWidget::IsPointerOverTowerInfo(const FVector2D& ScreenPosition) cons
 
 bool UT10HUDWidget::IsPointerOverHUDControl(const FVector2D& ScreenPosition) const
 {
-	if (AugmentPanel && AugmentPanel->IsVisible() && AugmentPanel->GetCachedGeometry().IsUnderLocation(ScreenPosition))
+	if ((SettingsButton && SettingsButton->IsVisible() && SettingsButton->GetCachedGeometry().IsUnderLocation(ScreenPosition)) ||
+		(SettingsPanel && SettingsPanel->IsVisible() && SettingsPanel->GetCachedGeometry().IsUnderLocation(ScreenPosition)))
+	{
+		return true;
+	}
+
+	if ((StatusRail && StatusRail->IsVisible() && StatusRail->GetCachedGeometry().IsUnderLocation(ScreenPosition)) ||
+		(AugmentPopup && AugmentPopup->IsVisible() && AugmentPopup->GetCachedGeometry().IsUnderLocation(ScreenPosition)))
 	{
 		return true;
 	}

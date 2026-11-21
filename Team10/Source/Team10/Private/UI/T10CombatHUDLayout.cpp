@@ -1,0 +1,510 @@
+#include "UI/T10HUDWidget.h"
+
+#include "Augment/T10AugmentSubsystem.h"
+#include "Blueprint/WidgetTree.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
+#include "Components/Border.h"
+#include "Components/Button.h"
+#include "Components/ButtonSlot.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/Image.h"
+#include "Components/NativeWidgetHost.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/ScaleBox.h"
+#include "Components/ScrollBox.h"
+#include "Components/SizeBox.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Components/WidgetSwitcher.h"
+#include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "GameState/T10GameStateBase.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/DrawElements.h"
+#include "Rendering/SlateRenderer.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/SLeafWidget.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Text/STextBlock.h"
+#include "../../TowerSummoner.h"
+
+#define LOCTEXT_NAMESPACE "T10CombatHUD"
+
+namespace
+{
+	const FLinearColor TextColor(FColor::FromHex(TEXT("F0E0C5")));
+	const FLinearColor PanelColor(FColor::FromHex(TEXT("1B1A18")));
+	const FLinearColor PanelEdge(FColor::FromHex(TEXT("B68E55")));
+	const FLinearColor DividerColor(FColor::FromHex(TEXT("5D442B")));
+	const FLinearColor ManaBlue(FColor::FromHex(TEXT("35BBF4")));
+	constexpr double TopHUDScale = 0.70;
+	constexpr double StatusRailScale = TopHUDScale * 1.30;
+	constexpr double SummonHUDScale = 0.80;
+
+	constexpr int32 TopTextSize(int32 Size)
+	{
+		return (Size * 4 + 2) / 5;
+	}
+
+	class SStatPlate final : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SStatPlate) {}
+		SLATE_END_ARGS()
+		void Construct(const FArguments&) {}
+
+		FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
+
+		int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
+			FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool) const override
+		{
+			const FVector2f Size(Geometry.GetLocalSize());
+			const float Inset = FMath::Min(48.0f, Size.X * 0.16f);
+			const FVector2f Start(2, 2);
+			TArray<FVector2f> Outline = {Start, {Size.X - 2, 2}, {Size.X - Inset, Size.Y - 2}, {Inset, Size.Y - 2}};
+			TArray<FSlateVertex> Vertices;
+			const FColor Top = FColor::FromHex(TEXT("242321"));
+			const FColor Bottom = FColor::FromHex(TEXT("100F0E"));
+			for (int32 Index = 0; Index < Outline.Num(); ++Index)
+			{
+				Vertices.Add(FSlateVertex::Make(Geometry.GetAccumulatedRenderTransform(), Outline[Index],
+					FVector2f::ZeroVector, Index < 2 ? Top : Bottom));
+			}
+			const FSlateBrush* White = FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
+			const FSlateResourceHandle Resource = FSlateApplication::Get().GetRenderer()->GetResourceHandle(*White);
+			FSlateDrawElement::MakeCustomVerts(Elements, Layer, Resource, Vertices, {0, 1, 2, 0, 2, 3}, nullptr, 0, 0);
+			Outline.Add(Start);
+			FSlateDrawElement::MakeLines(Elements, Layer + 1, Geometry.ToPaintGeometry(), Outline, ESlateDrawEffect::None, DividerColor, true, 4.0f);
+			FSlateDrawElement::MakeLines(Elements, Layer + 2, Geometry.ToPaintGeometry(), MoveTemp(Outline), ESlateDrawEffect::None, PanelEdge, true, 1.5f);
+			return Layer + 2;
+		}
+	};
+
+	class SSummonSeal final : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SSummonSeal) {}
+		SLATE_END_ARGS()
+		void Construct(const FArguments&) {}
+
+		FVector2D ComputeDesiredSize(float) const override { return FVector2D(72, 72); }
+
+		int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
+			FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool) const override
+		{
+			const FVector2f Center = FVector2f(Geometry.GetLocalSize()) * 0.5f;
+			const float Radius = FMath::Min(Center.X, Center.Y) - 3.0f;
+			if (Radius <= 0.0f)
+			{
+				return Layer;
+			}
+			const auto DrawRing = [&](float RingRadius, int32 Sides, float Offset)
+			{
+				TArray<FVector2f> Points;
+				for (int32 Index = 0; Index <= Sides; ++Index)
+				{
+					const float Angle = Offset + (2.0f * PI * Index / Sides);
+					Points.Add(Center + FVector2f(FMath::Cos(Angle), FMath::Sin(Angle)) * RingRadius);
+				}
+				FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), MoveTemp(Points),
+					ESlateDrawEffect::None, TextColor, true, 1.3f);
+			};
+			DrawRing(Radius, 48, 0.0f);
+			DrawRing(Radius * 0.57f, 36, 0.0f);
+			DrawRing(Radius, 3, -PI / 2.0f);
+			DrawRing(Radius, 3, PI / 2.0f);
+			return Layer;
+		}
+	};
+
+	UTextBlock* MakeLabel(UWidgetTree& Tree, const FText& Text, int32 Size,
+		const FLinearColor& Color = TextColor, FName Name = NAME_None)
+	{
+		UTextBlock* Label = Tree.ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name);
+		Label->SetText(Text);
+		Label->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), Size));
+		Label->SetColorAndOpacity(FSlateColor(Color));
+		Label->SetJustification(ETextJustify::Center);
+		Label->SetVisibility(ESlateVisibility::HitTestInvisible);
+		return Label;
+	}
+
+	USizeBox* Sized(UWidgetTree& Tree, UWidget* Content, float Width, float Height)
+	{
+		USizeBox* Box = Tree.ConstructWidget<USizeBox>();
+		Box->SetWidthOverride(Width);
+		Box->SetHeightOverride(Height);
+		Box->SetContent(Content);
+		return Box;
+	}
+
+	UBorder* Frame(UWidgetTree& Tree, UWidget* Content, const FMargin& Padding)
+	{
+		UBorder* Border = Tree.ConstructWidget<UBorder>();
+		Border->SetBrush(FSlateRoundedBoxBrush(PanelColor, 9.0f, PanelEdge, 1.3f));
+		Border->SetPadding(Padding);
+		Border->SetContent(Content);
+		UBorder* Outer = Tree.ConstructWidget<UBorder>();
+		Outer->SetBrush(FSlateRoundedBoxBrush(PanelColor, 12.0f, DividerColor, 2.0f));
+		Outer->SetPadding(FMargin(3.0f));
+		Outer->SetContent(Border);
+		return Outer;
+	}
+
+	void AddStatPlate(UWidgetTree& Tree, UCanvasPanel& Board, UWidget* Content,
+		const FVector2D& Position, const FVector2D& Size, int32 ZOrder, float RightContentInset = 0.0f)
+	{
+		UOverlay* Overlay = Tree.ConstructWidget<UOverlay>();
+		UNativeWidgetHost* Backdrop = Tree.ConstructWidget<UNativeWidgetHost>();
+		Backdrop->SetContent(SNew(SStatPlate));
+		Backdrop->SetVisibility(ESlateVisibility::HitTestInvisible);
+		UOverlaySlot* BackgroundSlot = Overlay->AddChildToOverlay(Backdrop);
+		BackgroundSlot->SetHorizontalAlignment(HAlign_Fill);
+		BackgroundSlot->SetVerticalAlignment(VAlign_Fill);
+		UOverlaySlot* TextSlot = Overlay->AddChildToOverlay(Content);
+		TextSlot->SetHorizontalAlignment(HAlign_Center);
+		TextSlot->SetVerticalAlignment(VAlign_Center);
+		TextSlot->SetPadding(FMargin(0, 0, RightContentInset, 0));
+		UCanvasPanelSlot* PanelSlot = Board.AddChildToCanvas(Sized(Tree, Overlay, Size.X, Size.Y));
+		PanelSlot->SetPosition(Position);
+		PanelSlot->SetAutoSize(true);
+		PanelSlot->SetZOrder(ZOrder);
+	}
+
+	void Dock(UCanvasPanel& Canvas, UWidget* Content, const FVector2D& Anchor, const FVector2D& Offset, double Scale = 1.0)
+	{
+		UCanvasPanelSlot* PanelSlot = Canvas.AddChildToCanvas(Content);
+		PanelSlot->SetAnchors(FAnchors(Anchor.X, Anchor.Y));
+		PanelSlot->SetAlignment(Anchor);
+		PanelSlot->SetPosition(Offset);
+		PanelSlot->SetAutoSize(true);
+		PanelSlot->SetZOrder(5);
+		Content->SetRenderTransformPivot(Anchor);
+		Content->SetRenderScale(FVector2D(Scale));
+	}
+
+	void AddCell(UHorizontalBox& Row, UWidget* Widget, float Left = 0.0f)
+	{
+		UHorizontalBoxSlot* Cell = Row.AddChildToHorizontalBox(Widget);
+		Cell->SetVerticalAlignment(VAlign_Center);
+		Cell->SetPadding(FMargin(Left, 0.0f, 0.0f, 0.0f));
+	}
+
+	void AddDivider(UWidgetTree& Tree, UHorizontalBox& Row, float Height)
+	{
+		UBorder* Divider = Tree.ConstructWidget<UBorder>();
+		Divider->SetBrush(FSlateRoundedBoxBrush(DividerColor, 0.0f));
+		UHorizontalBoxSlot* Cell = Row.AddChildToHorizontalBox(Sized(Tree, Divider, 2, Height));
+		Cell->SetVerticalAlignment(VAlign_Center);
+		Cell->SetPadding(FMargin(22.0f, 0.0f));
+	}
+
+	FButtonStyle MakeButtonStyle(const FLinearColor& Fill, const FLinearColor& Outline)
+	{
+		FButtonStyle Style;
+		Style.SetNormal(FSlateRoundedBoxBrush(Fill, 8.0f, Outline, 2.0f));
+		Style.SetHovered(FSlateRoundedBoxBrush(Fill * FLinearColor(1.5f, 1.5f, 1.5f), 8.0f, TextColor, 2.0f));
+		Style.SetPressed(FSlateRoundedBoxBrush(Fill * FLinearColor(0.65f, 0.65f, 0.65f), 8.0f, Outline, 2.0f));
+		Style.SetNormalPadding(FMargin(4.0f));
+		Style.SetPressedPadding(FMargin(4.0f, 5.0f, 4.0f, 3.0f));
+		return Style;
+	}
+
+	void StyleButton(UButton& Button, const FLinearColor& Fill, const FLinearColor& Outline)
+	{
+		Button.SetStyle(MakeButtonStyle(Fill, Outline));
+		Button.SetColorAndOpacity(FLinearColor::White);
+		Button.SetBackgroundColor(FLinearColor::White);
+		Button.SetVisibility(ESlateVisibility::Visible);
+	}
+}
+
+void UT10HUDWidget::BuildCombatLayout()
+{
+	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
+	if (HealthLabel || !Canvas || !WidgetTree || !Pause || !DoubleSpeed || !Retry || !Build_Button || !TowerSlot)
+	{
+		return;
+	}
+
+	for (UWidget* Child : Canvas->GetAllChildren())
+	{
+		Child->SetVisibility(ESlateVisibility::Collapsed);
+	}
+
+	UWidgetTree& Tree = *WidgetTree;
+	BuildStatusRail(*Canvas);
+	UCanvasPanel* StatsBoard = Tree.ConstructWidget<UCanvasPanel>();
+	UHorizontalBox* HealthRow = Tree.ConstructWidget<UHorizontalBox>();
+	AddCell(*HealthRow, MakeLabel(Tree, LOCTEXT("Heart", "♥"), 31,
+		FLinearColor(FColor::FromHex(TEXT("D94136"))), TEXT("HUD_HeartIcon")));
+	AddCell(*HealthRow, MakeLabel(Tree, LOCTEXT("Health", "체력"), TopTextSize(24)), 10);
+	HealthLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(31), TextColor, TEXT("HUD_HealthValue"));
+	AddCell(*HealthRow, HealthLabel, 16);
+	// The central wave plate covers the right edge of the health plate.
+	AddStatPlate(Tree, *StatsBoard, HealthRow, FVector2D(0, 17), FVector2D(382, 68), 0, 48.0f);
+
+	UHorizontalBox* RoundRow = Tree.ConstructWidget<UHorizontalBox>();
+	AddCell(*RoundRow, MakeLabel(Tree, LOCTEXT("Wave", "웨이브"), TopTextSize(29)));
+	RoundLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(36), TextColor, TEXT("HUD_RoundValue"));
+	AddCell(*RoundRow, RoundLabel, 16);
+	AddStatPlate(Tree, *StatsBoard, RoundRow, FVector2D(280, 5), FVector2D(380, 80), 2);
+
+	UHorizontalBox* ManaHeading = Tree.ConstructWidget<UHorizontalBox>();
+	AddCell(*ManaHeading, MakeLabel(Tree, LOCTEXT("ManaGem", "◆"), 29, ManaBlue));
+	ManaLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(28), TextColor, TEXT("HUD_ManaValue"));
+	AddCell(*ManaHeading, ManaLabel, 10);
+	AddStatPlate(Tree, *StatsBoard, ManaHeading, FVector2D(558, 17), FVector2D(382, 68), 0);
+
+	UHorizontalBox* EnemyRow = Tree.ConstructWidget<UHorizontalBox>();
+	AddCell(*EnemyRow, MakeLabel(Tree, LOCTEXT("Enemies", "남은 몬스터"), TopTextSize(24)));
+	EnemyCountLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(29), TextColor, TEXT("HUD_EnemyValue"));
+	AddCell(*EnemyRow, EnemyCountLabel, 15);
+	AddStatPlate(Tree, *StatsBoard, EnemyRow, FVector2D(292, 82), FVector2D(356, 56), 1);
+	Dock(*Canvas, Sized(Tree, StatsBoard, 940, 138), FVector2D(0.5, 0), FVector2D::ZeroVector, TopHUDScale);
+
+	UHorizontalBox* Controls = Tree.ConstructWidget<UHorizontalBox>();
+	Pause->RemoveFromParent();
+	StyleButton(*Pause, PanelColor, PanelEdge);
+	UHorizontalBox* PauseBars = Tree.ConstructWidget<UHorizontalBox>();
+	for (const float LeftPadding : {0.0f, 8.0f})
+	{
+		UBorder* Bar = Tree.ConstructWidget<UBorder>();
+		Bar->SetBrush(FSlateRoundedBoxBrush(TextColor, 1.0f));
+		AddCell(*PauseBars, Sized(Tree, Bar, 7, 25), LeftPadding);
+	}
+	PauseIcon = Tree.ConstructWidget<UWidgetSwitcher>(UWidgetSwitcher::StaticClass(), TEXT("HUD_PauseIcon"));
+	PauseIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
+	PauseIcon->AddChild(PauseBars);
+	PauseIcon->AddChild(MakeLabel(Tree, LOCTEXT("ResumeIcon", "▶"), 27));
+	UButtonSlot* PauseIconSlot = CastChecked<UButtonSlot>(Pause->SetContent(PauseIcon));
+	PauseIconSlot->SetHorizontalAlignment(HAlign_Center);
+	PauseIconSlot->SetVerticalAlignment(VAlign_Center);
+	Pause->SetToolTipText(LOCTEXT("PauseTip", "일시정지 / 계속"));
+	AddCell(*Controls, Sized(Tree, Pause, 72, 70));
+
+	DoubleSpeed->RemoveFromParent();
+	StyleButton(*DoubleSpeed, PanelColor, PanelEdge);
+	GameSpeedLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(25), TextColor, TEXT("HUD_SpeedValue"));
+	DoubleSpeed->SetContent(GameSpeedLabel);
+	DoubleSpeed->SetToolTipText(LOCTEXT("SpeedTip", "게임 속도 변경"));
+	AddCell(*Controls, Sized(Tree, DoubleSpeed, 104, 70), 8);
+
+	SettingsButton = Tree.ConstructWidget<UButton>(UButton::StaticClass(), TEXT("HUD_Settings"));
+	StyleButton(*SettingsButton, PanelColor, PanelEdge);
+	SettingsButton->SetContent(MakeLabel(Tree, LOCTEXT("SettingsIcon", "⚙"), 31));
+	SettingsButton->SetToolTipText(LOCTEXT("SettingsTip", "게임 메뉴"));
+	SettingsButton->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::ToggleHUDSettings);
+	AddCell(*Controls, Sized(Tree, SettingsButton, 72, 70), 8);
+	Dock(*Canvas, Controls, FVector2D(1, 0), FVector2D(-23, 13), TopHUDScale);
+
+	Retry->RemoveFromParent();
+	StyleButton(*Retry, PanelColor, PanelEdge);
+	Retry->SetContent(MakeLabel(Tree, LOCTEXT("Restart", "다시 시작"), 22));
+	SettingsPanel = Frame(Tree, Sized(Tree, Retry, 165, 50), FMargin(8));
+	SettingsPanel->SetVisibility(ESlateVisibility::Collapsed);
+	Dock(*Canvas, SettingsPanel, FVector2D(1, 0), FVector2D(-23, 73));
+
+	UHorizontalBox* BottomRow = Tree.ConstructWidget<UHorizontalBox>();
+	Build_Button->RemoveFromParent();
+	StyleButton(*Build_Button, PanelColor, PanelEdge);
+	UHorizontalBox* SummonCaption = Tree.ConstructWidget<UHorizontalBox>();
+	UNativeWidgetHost* Seal = Tree.ConstructWidget<UNativeWidgetHost>();
+	Seal->SetContent(SNew(SSummonSeal));
+	Seal->SetVisibility(ESlateVisibility::HitTestInvisible);
+	AddCell(*SummonCaption, Sized(Tree, Seal, 76, 76));
+	AddDivider(Tree, *SummonCaption, 79);
+	UVerticalBox* CaptionText = Tree.ConstructWidget<UVerticalBox>();
+	CaptionText->AddChildToVerticalBox(MakeLabel(Tree, LOCTEXT("Summon", "소환"), 34));
+	UHorizontalBox* CostRow = Tree.ConstructWidget<UHorizontalBox>();
+	AddCell(*CostRow, MakeLabel(Tree, LOCTEXT("ManaGem", "◆"), 26, ManaBlue));
+	AddCell(*CostRow, MakeLabel(Tree, FText::AsNumber(ATowerSummoner::SummonManaCost), 30), 9);
+	CaptionText->AddChildToVerticalBox(CostRow)->SetHorizontalAlignment(HAlign_Center);
+	AddCell(*SummonCaption, CaptionText);
+	Build_Button->SetContent(SummonCaption);
+	UHorizontalBoxSlot* SummonCell = BottomRow->AddChildToHorizontalBox(Sized(Tree, Build_Button, 316, 130));
+	SummonCell->SetVerticalAlignment(VAlign_Bottom);
+	SummonCell->SetPadding(FMargin(0, 0, 12, 4));
+
+	UVerticalBox* Queue = Tree.ConstructWidget<UVerticalBox>();
+	PendingCountLabel = MakeLabel(Tree, FText::GetEmpty(), 20, TextColor, TEXT("HUD_PendingCount"));
+	Queue->AddChildToVerticalBox(PendingCountLabel)->SetHorizontalAlignment(HAlign_Center);
+	TowerSlot->RemoveFromParent();
+	StyleButton(*TowerSlot, PanelColor, PanelEdge);
+	UScaleBox* IconScale = Tree.ConstructWidget<UScaleBox>();
+	IconScale->SetStretch(EStretch::ScaleToFit);
+	IconScale->SetVisibility(ESlateVisibility::HitTestInvisible);
+	TowerIcon = Tree.ConstructWidget<UImage>(UImage::StaticClass(), TEXT("HUD_PendingPortrait"));
+	IconScale->SetContent(TowerIcon);
+	TowerSlot->SetContent(IconScale);
+	UVerticalBoxSlot* IconCell = Queue->AddChildToVerticalBox(Sized(Tree, TowerSlot, 119, 93));
+	IconCell->SetHorizontalAlignment(HAlign_Center);
+	IconCell->SetPadding(FMargin(0, 4));
+	Queue->AddChildToVerticalBox(MakeLabel(Tree, LOCTEXT("DragPlacement", "드래그 배치"), 19));
+	AddCell(*BottomRow, Frame(Tree, Queue, FMargin(14, 9)));
+	SetPendingTowerIndicator(false);
+	Dock(*Canvas, BottomRow, FVector2D(1, 1), FVector2D(-23, -23), SummonHUDScale);
+}
+
+void UT10HUDWidget::SetPendingTowerIndicator(bool bOccupied)
+{
+	if (TowerIcon)
+	{
+		TowerIcon->SetVisibility(bOccupied ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	}
+	if (PendingCountLabel)
+	{
+		PendingCountLabel->SetText(bOccupied ? LOCTEXT("Occupied", "배치 대기 1/1") : LOCTEXT("Empty", "배치 대기 0/1"));
+	}
+}
+
+void UT10HUDWidget::ToggleHUDSettings()
+{
+	if (SettingsPanel)
+	{
+		SettingsPanel->SetVisibility(SettingsPanel->IsVisible() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+	}
+}
+
+void UT10HUDWidget::BuildStatusRail(UCanvasPanel& Canvas)
+{
+	UWidgetTree& Tree = *WidgetTree;
+	UVerticalBox* Rail = Tree.ConstructWidget<UVerticalBox>();
+	StatusRail = Rail;
+	WeatherIcon = Tree.ConstructWidget<UImage>(UImage::StaticClass(), TEXT("HUD_WeatherIcon"));
+	Rail->AddChildToVerticalBox(Sized(Tree, WeatherIcon, 86, 86))->SetHorizontalAlignment(HAlign_Center);
+
+	UButton* CardButton = Tree.ConstructWidget<UButton>(UButton::StaticClass(), TEXT("HUD_AugmentCard"));
+	StyleButton(*CardButton, PanelColor, PanelEdge);
+	CardButton->SetToolTipText(LOCTEXT("OwnedAugmentTip", "획득한 증강 보기"));
+	CardButton->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::ToggleOwnedAugments);
+	UImage* CardArt = Tree.ConstructWidget<UImage>();
+	CardArt->SetBrushFromTexture(AugmentCardTexture, true);
+	CardArt->SetVisibility(ESlateVisibility::HitTestInvisible);
+	UScaleBox* CardScale = Tree.ConstructWidget<UScaleBox>();
+	CardScale->SetStretch(EStretch::ScaleToFit);
+	CardScale->SetVisibility(ESlateVisibility::HitTestInvisible);
+	CardScale->SetContent(CardArt);
+	UButtonSlot* ArtSlot = CastChecked<UButtonSlot>(CardButton->SetContent(CardScale));
+	ArtSlot->SetHorizontalAlignment(HAlign_Fill);
+	ArtSlot->SetVerticalAlignment(VAlign_Fill);
+	UVerticalBoxSlot* CardSlot = Rail->AddChildToVerticalBox(Sized(Tree, CardButton, 59, 83));
+	CardSlot->SetHorizontalAlignment(HAlign_Center);
+	CardSlot->SetPadding(FMargin(0, 8, 0, 0));
+	Dock(Canvas, Rail, FVector2D::ZeroVector, FVector2D(22, 15), StatusRailScale);
+
+	UVerticalBox* PopupContent = Tree.ConstructWidget<UVerticalBox>();
+	PopupContent->AddChildToVerticalBox(MakeLabel(Tree, LOCTEXT("OwnedAugments", "획득한 증강"), 24))
+		->SetPadding(FMargin(0, 0, 0, 10));
+	OwnedAugmentList = Tree.ConstructWidget<UVerticalBox>();
+	UScrollBox* ScrollBox = Tree.ConstructWidget<UScrollBox>();
+	ScrollBox->AddChild(OwnedAugmentList);
+	USizeBox* ListSize = Tree.ConstructWidget<USizeBox>();
+	ListSize->SetWidthOverride(330.0f);
+	ListSize->SetMaxDesiredHeight(240.0f);
+	ListSize->SetContent(ScrollBox);
+	PopupContent->AddChildToVerticalBox(ListSize);
+
+	OwnedAugmentDetail = MakeLabel(Tree, FText::GetEmpty(), 20, TextColor, TEXT("HUD_AugmentDetail"));
+	OwnedAugmentDetail->SetAutoWrapText(true);
+	OwnedAugmentDetail->SetJustification(ETextJustify::Left);
+	OwnedAugmentDetail->SetVisibility(ESlateVisibility::Collapsed);
+	PopupContent->AddChildToVerticalBox(OwnedAugmentDetail)->SetPadding(FMargin(3, 12, 3, 3));
+	AugmentPopup = Frame(Tree, PopupContent, FMargin(13));
+	AugmentPopup->SetVisibility(ESlateVisibility::Collapsed);
+	Dock(Canvas, AugmentPopup, FVector2D::ZeroVector, FVector2D(114, 100));
+}
+
+void UT10HUDWidget::OnHUDWeatherChanged(ET10TimeOfDay TimeOfDay)
+{
+	const UWorld* World = GetWorld();
+	const AT10GameStateBase* State = World ? World->GetGameState<AT10GameStateBase>() : nullptr;
+	if (WeatherIcon && State)
+	{
+		UTexture2D* Texture = WeatherTextures.FindRef(TimeOfDay).Get();
+		FSlateBrush IconBrush;
+		IconBrush.DrawAs = ESlateBrushDrawType::Image;
+		IconBrush.SetResourceObject(Texture);
+		IconBrush.SetUVRegion(FBox2d(FVector2D(0.14, 0.14), FVector2D(0.86, 0.86)));
+		WeatherIcon->SetBrush(IconBrush);
+		WeatherIcon->SetVisibility(Texture ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+		const FT10TimeOfDayData Data = State->GetTimeOfDayData();
+		WeatherIcon->SetToolTipText(FText::Format(LOCTEXT("WeatherTooltip", "{0}\n{1}"), Data.DisplayName, Data.Description));
+	}
+}
+
+void UT10HUDWidget::ToggleOwnedAugments()
+{
+	if (!AugmentPopup)
+	{
+		return;
+	}
+	const bool bOpen = !AugmentPopup->IsVisible();
+	if (bOpen)
+	{
+		RefreshOwnedAugments();
+	}
+	AugmentPopup->SetVisibility(bOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+}
+
+void UT10HUDWidget::OnHUDAugmentAcquired(const FT10AugmentData&, int32)
+{
+	if (AugmentPopup && AugmentPopup->IsVisible())
+	{
+		RefreshOwnedAugments();
+	}
+}
+
+void UT10HUDWidget::RefreshOwnedAugments()
+{
+	const UWorld* World = GetWorld();
+	const UT10AugmentSubsystem* Subsystem = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
+	const TArray<FT10AugmentData> Owned = Subsystem ? Subsystem->GetOwnedAugments() : TArray<FT10AugmentData>();
+	OwnedAugmentList->ClearChildren();
+	OwnedAugmentDetail->SetVisibility(ESlateVisibility::Collapsed);
+	if (Owned.IsEmpty())
+	{
+		OwnedAugmentList->AddChildToVerticalBox(MakeLabel(*WidgetTree, LOCTEXT("NoAugments", "획득한 증강이 없습니다."), 20));
+		return;
+	}
+
+	static const FButtonStyle EntryStyle = MakeButtonStyle(PanelColor, DividerColor);
+	for (int32 Index = 0; Index < Owned.Num(); ++Index)
+	{
+		UNativeWidgetHost* Entry = WidgetTree->ConstructWidget<UNativeWidgetHost>();
+		Entry->SetContent(SNew(SButton)
+			.ButtonStyle(&EntryStyle)
+			.ContentPadding(FMargin(12, 8))
+			.OnClicked(FOnClicked::CreateWeakLambda(this, [this, Index]()
+			{
+				ShowOwnedAugment(Index);
+				return FReply::Handled();
+			}))
+			[
+				SNew(STextBlock).Text(Owned[Index].DisplayName).ColorAndOpacity(TextColor)
+					.Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 20)).AutoWrapText(true)
+			]);
+		OwnedAugmentList->AddChildToVerticalBox(Entry)->SetPadding(FMargin(0, 0, 0, 5));
+	}
+}
+
+void UT10HUDWidget::ShowOwnedAugment(int32 Index)
+{
+	const UWorld* World = GetWorld();
+	const UT10AugmentSubsystem* Subsystem = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
+	const TArray<FT10AugmentData> Owned = Subsystem ? Subsystem->GetOwnedAugments() : TArray<FT10AugmentData>();
+	if (OwnedAugmentDetail && Owned.IsValidIndex(Index))
+	{
+		const FT10AugmentData& Augment = Owned[Index];
+		OwnedAugmentDetail->SetText(FText::Format(LOCTEXT("OwnedAugmentDescription", "{0}\n{1}"),
+			Augment.DisplayName, Augment.Description));
+		OwnedAugmentDetail->SetVisibility(ESlateVisibility::HitTestInvisible);
+	}
+}
+
+#undef LOCTEXT_NAMESPACE

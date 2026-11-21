@@ -1,12 +1,13 @@
 #include "UI/T10HUDWidget.h"
 #include "GameState/T10GameStateBase.h"
-#include "Augment/T10AugmentPanelWidget.h"
+#include "Augment/T10AugmentSubsystem.h"
 #include "Components/Button.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Animation/WidgetAnimation.h"
 #include "Blueprint/UserWidget.h"
 #include "GameMode/T10GameModeBase.h"
+#include "GameInstance/T10GameInstance.h"
 #include "GameMode/T10GamePhase.h"
 #include "Blueprint/SlateBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
@@ -16,9 +17,8 @@
 #include "Components/ProgressBar.h"
 #include "Components/Image.h"
 #include "Components/NativeWidgetHost.h"
-#include "Components/Overlay.h"
-#include "Components/OverlaySlot.h"
 #include "Components/TextBlock.h"
+#include "Components/WidgetSwitcher.h"
 #include "Components/ScaleBox.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/TargetPoint.h"
@@ -49,19 +49,9 @@ void UT10HUDWidget::NativeConstruct()
 	Super::NativeConstruct();
 	SetVisibility(ESlateVisibility::Visible);
 
-	if (UWidget* Hourglass = GetWidgetFromName(TEXT("Time_Image")))
-	{
-		Hourglass->SetVisibility(ESlateVisibility::Collapsed);
-	}
-	if (Time)
-	{
-		Time->SetVisibility(ESlateVisibility::Collapsed);
-	}
-
 	UWorld* World = GetWorld();
-	UButton* SummonButton = Cast<UButton>(GetWidgetFromName(TEXT("Build_Button")));
 	TowerSlot = Cast<UButton>(GetWidgetFromName(TEXT("Build_1")));
-	if (!World || !SummonButton || !TowerSlot)
+	if (!World || !Build_Button || !TowerSlot)
 	{
 		return;
 	}
@@ -73,7 +63,18 @@ void UT10HUDWidget::NativeConstruct()
 		return;
 	}
 
-	EnsureAugmentPanel();
+	BuildCombatLayout();
+
+	if (Pause)
+	{
+		Pause->OnClicked.RemoveAll(this);
+		Pause->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::OnClickedPauseButton);
+	}
+	if (Retry)
+	{
+		Retry->OnClicked.RemoveAll(this);
+		Retry->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::OnClickedRetryButton);
+	}
 
 	if (DoubleSpeed)
 	{
@@ -81,27 +82,6 @@ void UT10HUDWidget::NativeConstruct()
 		DoubleSpeed->OnClicked.RemoveAll(this);
 		DoubleSpeed->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::OnClickedDoubleSpeedButton);
 
-		if (!GameSpeedLabel)
-		{
-			UOverlay* ButtonContent = WidgetTree->ConstructWidget<UOverlay>();
-			if (UWidget* ExistingContent = DoubleSpeed->GetContent())
-			{
-				ExistingContent->RemoveFromParent();
-				UOverlaySlot* ArtSlot = ButtonContent->AddChildToOverlay(ExistingContent);
-				ArtSlot->SetHorizontalAlignment(HAlign_Fill);
-				ArtSlot->SetVerticalAlignment(VAlign_Fill);
-			}
-
-			GameSpeedLabel = WidgetTree->ConstructWidget<UTextBlock>();
-			GameSpeedLabel->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 12));
-			GameSpeedLabel->SetShadowOffset(FVector2D(1.0, 1.0));
-			GameSpeedLabel->SetShadowColorAndOpacity(FLinearColor::Black);
-			GameSpeedLabel->SetVisibility(ESlateVisibility::HitTestInvisible);
-			UOverlaySlot* LabelSlot = ButtonContent->AddChildToOverlay(GameSpeedLabel);
-			LabelSlot->SetHorizontalAlignment(HAlign_Right);
-			LabelSlot->SetVerticalAlignment(VAlign_Bottom);
-			DoubleSpeed->SetContent(ButtonContent);
-		}
 		OnGameSpeedChanged(T10GameStateBase->GetGameSpeed());
 	}
 
@@ -121,8 +101,8 @@ void UT10HUDWidget::NativeConstruct()
 	}
 
 	// WBP_HUD has a legacy handler on this button that charges mana and summons independently.
-	SummonButton->OnClicked.RemoveAll(this);
-	SummonButton->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::HandleSummonClicked);
+	Build_Button->OnClicked.RemoveAll(this);
+	Build_Button->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::HandleSummonClicked);
 
 	for (TActorIterator<ATowerSummoner> It(World); It; ++It)
 	{
@@ -134,49 +114,26 @@ void UT10HUDWidget::NativeConstruct()
 	}
 
 	T10GameStateBase->OnPhaseChanged.AddDynamic(this, &UT10HUDWidget::OnPhaseChanged);
+	T10GameStateBase->OnWaveChanged.AddUniqueDynamic(this, &UT10HUDWidget::OnWaveChanged);
 	T10GameStateBase->OnBaseHPChanged.AddDynamic(this, &UT10HUDWidget::OnBaseHPChanged);
 	T10GameStateBase->OnManaChanged.AddDynamic(this, &UT10HUDWidget::OnManaChanged);
 	T10GameStateBase->OnRemainingEnemyChanged.AddDynamic(this, &UT10HUDWidget::OnRemainingEnemyChanged);
 	T10GameStateBase->OnGameSpeedChanged.AddDynamic(this, &UT10HUDWidget::OnGameSpeedChanged);
 	T10GameStateBase->OnPausedChanged.AddDynamic(this, &UT10HUDWidget::OnPausedChanged);
+	T10GameStateBase->OnTimeOfDayChanged.AddUniqueDynamic(this, &UT10HUDWidget::OnHUDWeatherChanged);
+	if (UT10AugmentSubsystem* Augments = World->GetSubsystem<UT10AugmentSubsystem>())
+	{
+		Augments->OnAugmentAcquired.AddUniqueDynamic(this, &UT10HUDWidget::OnHUDAugmentAcquired);
+	}
 
 	OnBaseHPChanged(T10GameStateBase->GetBaseHP(), T10GameStateBase->GetMaxBaseHP());
 
 	OnManaChanged(T10GameStateBase->GetMana());
 
 	OnRemainingEnemyChanged(T10GameStateBase->GetRemainingEnemyCount());
-
-}
-
-void UT10HUDWidget::EnsureAugmentPanel()
-{
-	UCanvasPanel* Canvas = Cast<UCanvasPanel>(GetRootWidget());
-	if (AugmentPanel || !Canvas || !WidgetTree || !AugmentPanelClass)
-	{
-		return;
-	}
-
-	WidgetTree->ForEachWidget([this](UWidget* Widget)
-	{
-		if (!AugmentPanel)
-		{
-			AugmentPanel = Cast<UT10AugmentPanelWidget>(Widget);
-		}
-	});
-	if (AugmentPanel)
-	{
-		return;
-	}
-
-	AugmentPanel = WidgetTree->ConstructWidget<UT10AugmentPanelWidget>(AugmentPanelClass, TEXT("AcquiredAugmentPanel"));
-	if (AugmentPanel)
-	{
-		UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(AugmentPanel);
-		PanelSlot->SetAnchors(FAnchors(0.0f, 0.0f));
-		PanelSlot->SetPosition(FVector2D(24.0, 140.0));
-		PanelSlot->SetAutoSize(true);
-		PanelSlot->SetZOrder(20);
-	}
+	OnWaveChanged(T10GameStateBase->GetCurrentWave(), T10GameStateBase->GetMaxWave());
+	OnPausedChanged(T10GameStateBase->GetIsPaused());
+	OnHUDWeatherChanged(T10GameStateBase->GetTimeOfDay());
 }
 
 void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)
@@ -184,39 +141,57 @@ void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhas
 	CancelPlacementDrag();
 	ReleasePlacementMouseCapture();
 	HideTowerInfo();
+	if (SettingsPanel)
+	{
+		SettingsPanel->SetVisibility(ESlateVisibility::Collapsed);
+	}
 }
 
 void UT10HUDWidget::OnBaseHPChanged(int32 CurrentHP, int32 MaxHP)
 {
-	if (!HP_Bar)
+	if (HealthLabel)
 	{
-		return;
+		HealthLabel->SetText(FText::AsNumber(CurrentHP));
 	}
 
-	const float HPPercent = MaxHP > 0 ? static_cast<float>(CurrentHP) / static_cast<float>(MaxHP) : 0.0f;
+	if (HP_Bar)
+	{
+		HP_Bar->SetPercent(MaxHP > 0 ? static_cast<float>(CurrentHP) / MaxHP : 0.0f);
+	}
+}
 
-	HP_Bar->SetPercent(HPPercent);
+void UT10HUDWidget::OnWaveChanged(int32 CurrentWave, int32 MaxWave)
+{
+	if (RoundLabel)
+	{
+		RoundLabel->SetText(FText::Format(NSLOCTEXT("T10HUD", "WaveValue", "{0}/{1}"),
+			FText::AsNumber(FMath::Max(1, CurrentWave)), FText::AsNumber(MaxWave)));
+	}
 }
 
 void UT10HUDWidget::OnManaChanged(int32 CurrentMana)
 {
-	// 마나가 Gold 텍스트와 연동되어 있어서 Gold로 대체.
-	if (!Gold)
+	if (ManaLabel)
 	{
-		return;
+		ManaLabel->SetText(FText::Format(NSLOCTEXT("T10HUD", "ManaValueWithCap", "마나  {0}/{1}"),
+			FText::AsNumber(CurrentMana), FText::AsNumber(AT10GameStateBase::MaxMana)));
 	}
-
-	Gold->SetText(FText::AsNumber(CurrentMana));
+	if (Gold)
+	{
+		Gold->SetText(FText::AsNumber(CurrentMana));
+	}
 }
 
 void UT10HUDWidget::OnRemainingEnemyChanged(int32 RemainingEnemyCount)
 {
-	if (!Wave)
+	if (EnemyCountLabel)
 	{
-		return;
+		EnemyCountLabel->SetText(FText::AsNumber(RemainingEnemyCount));
 	}
-
-	Wave->SetText(FText::AsNumber(RemainingEnemyCount));
+	if (Wave)
+	{
+		Wave->SetText(FText::AsNumber(RemainingEnemyCount));
+	}
 }
 
 void UT10HUDWidget::OnGameSpeedChanged(float NewSpeed)
@@ -224,12 +199,16 @@ void UT10HUDWidget::OnGameSpeedChanged(float NewSpeed)
 	if (GameSpeedLabel)
 	{
 		GameSpeedLabel->SetText(FText::Format(
-			NSLOCTEXT("T10HUD", "GameSpeedMultiplier", "{0}×"), FText::AsNumber(NewSpeed)));
+			NSLOCTEXT("T10HUD", "GameSpeedMultiplier", "▶▶ {0}×"), FText::AsNumber(NewSpeed)));
 	}
 }
 
 void UT10HUDWidget::OnPausedChanged(bool bNetPaused)
 {
+	if (PauseIcon)
+	{
+		PauseIcon->SetActiveWidgetIndex(bNetPaused ? 1 : 0);
+	}
 	if (bNetPaused)
 	{
 		CancelPlacementDrag();
@@ -264,7 +243,7 @@ void UT10HUDWidget::HandleSummonClicked()
 		if (!ShowPendingTower(*Tower) || !GameState->TrySpendMana(ATowerSummoner::SummonManaCost))
 		{
 			PendingTower.Reset();
-			TowerIcon->SetVisibility(ESlateVisibility::Collapsed);
+			SetPendingTowerIndicator(false);
 			Tower->Destroy();
 		}
 		return;
@@ -273,15 +252,26 @@ void UT10HUDWidget::HandleSummonClicked()
 
 bool UT10HUDWidget::ShowPendingTower(ATowerBase& Tower)
 {
-	UPaperSpriteComponent* SpriteComponent = Tower.GetTowerSprite();
-	UPaperSprite* Sprite = SpriteComponent ? SpriteComponent->GetSprite() : nullptr;
-	if (!Sprite)
+	if (!TowerIcon)
 	{
 		return false;
 	}
+	if (UTexture2D* Portrait = FindTowerPortrait(Tower))
+	{
+		TowerIcon->SetBrushFromTexture(Portrait, true);
+	}
+	else
+	{
+		UPaperSpriteComponent* SpriteComponent = Tower.GetTowerSprite();
+		UPaperSprite* Sprite = SpriteComponent ? SpriteComponent->GetSprite() : nullptr;
+		if (!Sprite)
+		{
+			return false;
+		}
+		TowerIcon->SetBrushFromAtlasInterface(TScriptInterface<ISlateTextureAtlasInterface>(Sprite), true);
+	}
 
-	TowerIcon->SetBrushFromAtlasInterface(TScriptInterface<ISlateTextureAtlasInterface>(Sprite), true);
-	TowerIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
+	SetPendingTowerIndicator(true);
 	Tower.SetActorHiddenInGame(true);
 	PendingTower = &Tower;
 	return true;
@@ -616,7 +606,7 @@ void UT10HUDWidget::UpdateTowerDrag(const FVector2D& ScreenPosition, bool bDrop)
 	{
 		Tower->ConfirmPlacement();
 		PendingTower.Reset();
-		TowerIcon->SetVisibility(ESlateVisibility::Collapsed);
+		SetPendingTowerIndicator(false);
 	}
 }
 
@@ -670,11 +660,17 @@ void UT10HUDWidget::NativeDestruct()
 	if (T10GameStateBase)
 	{
 		T10GameStateBase->OnPhaseChanged.RemoveDynamic(this, &UT10HUDWidget::OnPhaseChanged);
+		T10GameStateBase->OnWaveChanged.RemoveDynamic(this, &UT10HUDWidget::OnWaveChanged);
 		T10GameStateBase->OnBaseHPChanged.RemoveDynamic(this, &UT10HUDWidget::OnBaseHPChanged);
 		T10GameStateBase->OnManaChanged.RemoveDynamic(this, &UT10HUDWidget::OnManaChanged);
 		T10GameStateBase->OnRemainingEnemyChanged.RemoveDynamic(this, &UT10HUDWidget::OnRemainingEnemyChanged);
 		T10GameStateBase->OnGameSpeedChanged.RemoveDynamic(this, &UT10HUDWidget::OnGameSpeedChanged);
 		T10GameStateBase->OnPausedChanged.RemoveDynamic(this, &UT10HUDWidget::OnPausedChanged);
+		T10GameStateBase->OnTimeOfDayChanged.RemoveDynamic(this, &UT10HUDWidget::OnHUDWeatherChanged);
+	}
+	if (UT10AugmentSubsystem* Augments = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr)
+	{
+		Augments->OnAugmentAcquired.RemoveDynamic(this, &UT10HUDWidget::OnHUDAugmentAcquired);
 	}
 
 	Super::NativeDestruct();
@@ -694,7 +690,17 @@ void UT10HUDWidget::OnClickedPauseButton()
 
 void UT10HUDWidget::OnClickedRetryButton()
 {
-	UGameplayStatics::OpenLevel(GetWorld(), FName(TEXT("Stage1")));
+	if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this));
+		Instance && !Instance->GetSelectedStageId().IsNone())
+	{
+		Instance->RestartStage();
+		return;
+	}
+	const FName CurrentLevel(*UGameplayStatics::GetCurrentLevelName(this));
+	if (!CurrentLevel.IsNone())
+	{
+		UGameplayStatics::OpenLevel(this, CurrentLevel);
+	}
 }
 
 void UT10HUDWidget::OnClickedDoubleSpeedButton()

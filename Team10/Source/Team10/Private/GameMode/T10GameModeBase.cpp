@@ -227,7 +227,19 @@ void AT10GameModeBase::BeginPlay()
 	GS->InitBaseHP(InitialBaseHP);
 	GS->InitMana(InitialMana);
 	GS->SetRemainingEnemyCount(0);
-	GS->SetPhase(bAugmentAtStart ? ET10GamePhase::AugmentSelect : ET10GamePhase::Preparing);
+	const UT10GameInstance* Instance = GetGameInstance<UT10GameInstance>();
+	if (!Instance || !Instance->IsStageEntryPending())
+	{
+		StartStagePhase();
+	}
+}
+
+void AT10GameModeBase::StartStagePhase()
+{
+	if (AT10GameStateBase* GS = GetGameState<AT10GameStateBase>(); GS && GS->GetPhase() == ET10GamePhase::None)
+	{
+		GS->SetPhase(bAugmentAtStart ? ET10GamePhase::AugmentSelect : ET10GamePhase::Preparing);
+	}
 }
 
 void AT10GameModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -268,17 +280,21 @@ void AT10GameModeBase::CompleteAugmentSelect()
 	GS->SetPhase(ET10GamePhase::Preparing);
 }
 
-// 적 스폰 시 => 남아 있는 적 + 1
-// 적 연결 필요
 void AT10GameModeBase::NotifyEnemySpawned()
 {
+	NotifyWaveEnemiesScheduled(1);
+}
+
+void AT10GameModeBase::NotifyWaveEnemiesScheduled(int64 Count)
+{
 	AT10GameStateBase* GS = GetGameState<AT10GameStateBase>();
-	if (!GS || GS->GetPhase() != ET10GamePhase::InWave)
+	if (!GS || GS->GetPhase() != ET10GamePhase::InWave || Count <= 0)
 	{
 		return;
 	}
 
-	GS->SetRemainingEnemyCount(GS->GetRemainingEnemyCount() + 1);
+	const int32 Remaining = GS->GetRemainingEnemyCount();
+	GS->SetRemainingEnemyCount(Remaining + static_cast<int32>(FMath::Min<int64>(Count, MAX_int32 - Remaining)));
 }
 
 // 적 스폰 끝났을 때 => 스폰 끝났다는 것을 체크, 웨이브 클리어 됐는지 확인

@@ -296,7 +296,8 @@ bool ATowerBase::CanSell() const
     UWorld* World = GetWorld();
     const AT10GameStateBase* GameState = World ? World->GetGameState<AT10GameStateBase>() : nullptr;
     return HasAuthority() && bIsPlaced && !IsHidden() && !IsActorBeingDestroyed() &&
-        GameState && !World->IsPaused() && GameState->CanSummon();
+        GameState && !World->IsPaused() && GameState->CanSummon() &&
+        GameState->GetMana() <= AT10GameStateBase::MaxMana - ATowerSummoner::SellManaRefund;
 }
 
 bool ATowerBase::TrySell()

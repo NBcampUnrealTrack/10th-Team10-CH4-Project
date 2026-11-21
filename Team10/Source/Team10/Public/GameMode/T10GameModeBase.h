@@ -47,6 +47,7 @@ public:
 	// 적/스포너 호출
 	UFUNCTION(BlueprintCallable, Category = "T10|Enemy")
 	void NotifyEnemySpawned();
+	void NotifyWaveEnemiesScheduled(int64 Count);
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Enemy")
 	void NotifySpawnFinished();
@@ -62,6 +63,8 @@ private:
 #pragma endregion
 
 private:
+	friend class UT10GameInstance;
+	void StartStagePhase();
 	void CheckWaveClear();
 	void HandleWaveCleared();
 	bool IsAugmentWave(int32 Wave) const;
