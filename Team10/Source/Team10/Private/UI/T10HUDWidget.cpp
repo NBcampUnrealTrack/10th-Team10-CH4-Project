@@ -1,4 +1,5 @@
 #include "UI/T10HUDWidget.h"
+#include "Feedback/T10RoundWidget.h"
 #include "GameState/T10GameStateBase.h"
 #include "Components/Button.h"
 #include "Kismet/GameplayStatics.h"
@@ -109,6 +110,29 @@ void UT10HUDWidget::NativeConstruct()
 	OnRemainingEnemyChanged(T10GameStateBase->GetRemainingEnemyCount());
 
 	OnTimeOfDayChanged(T10GameStateBase->GetTimeOfDay());
+
+	AddRoundPanel(*T10GameStateBase);
+}
+
+void UT10HUDWidget::AddRoundPanel(AT10GameStateBase& GameState)
+{
+	UCanvasPanel* RootCanvas = Cast<UCanvasPanel>(GetRootWidget());
+	if (RoundPanel || !RootCanvas)
+	{
+		return;
+	}
+
+	RoundPanel = CreateWidget<UT10RoundWidget>(this, UT10RoundWidget::StaticClass());
+	if (!RoundPanel)
+	{
+		return;
+	}
+
+	UCanvasPanelSlot* PanelSlot = RootCanvas->AddChildToCanvas(RoundPanel);
+	PanelSlot->SetAutoSize(true);
+	PanelSlot->SetPosition(FVector2D(24.0, 24.0));
+	RoundPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
+	RoundPanel->Bind(&GameState);
 }
 
 void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)

@@ -1,6 +1,7 @@
 #include "TowerSummoner.h"
 
 #include "Augment/T10AugmentSubsystem.h"
+#include "Feedback/T10TowerFeedbackSubsystem.h"
 #include "GameState/T10GameStateBase.h"
 #include "TowerBase.h"
 #include "Engine/World.h"
@@ -183,7 +184,17 @@ ATowerBase* ATowerSummoner::TryResummonTower(ATowerBase& Tower)
 
     if (NewStar == Star)
     {
-        return GameState->TrySpendMana(ResummonManaCost) ? &Tower : nullptr;
+        if (!GameState->TrySpendMana(ResummonManaCost))
+        {
+            return nullptr;
+        }
+
+        // No replacement is spawned, so notify the feedback system directly.
+        if (UT10TowerFeedbackSubsystem* Feedback = GetWorld()->GetSubsystem<UT10TowerFeedbackSubsystem>())
+        {
+            Feedback->NotifyResummonKept(&Tower);
+        }
+        return &Tower;
     }
 
     // Use the replacement's default scale and preserve the position of the tower's base.

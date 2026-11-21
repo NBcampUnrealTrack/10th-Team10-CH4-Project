@@ -9,6 +9,8 @@
 class ATowerBase;
 class ATargetPoint;
 class AT10GameModeBase;
+class AT10GameStateBase;
+class UT10RoundWidget;
 class UButton;
 class UImage;
 class UNativeWidgetHost;
@@ -106,6 +108,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPrimitiveComponent> RelocationPreview;
+
+	// Top-left round display ("Round 3 / 30" and the current phase)
+	void AddRoundPanel(AT10GameStateBase& GameState);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UT10RoundWidget> RoundPanel;
 
 	TWeakObjectPtr<ATowerBase> PendingTower;
 	TWeakObjectPtr<ATowerBase> DraggedTower;
