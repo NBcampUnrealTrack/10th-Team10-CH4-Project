@@ -421,7 +421,8 @@ int32 UT10HUDWidget::PaintTowerRange(const FGeometry& Geometry, FSlateWindowElem
 		Indices.Add(static_cast<SlateIndex>((Index + 1) % Segments + 1));
 	}
 
-	Outline.Add(Outline[0]);
+	const FVector2f FirstPoint = Outline[0];
+	Outline.Add(FirstPoint);
 	const FSlateResourceHandle Handle = FSlateApplication::Get().GetRenderer()->GetResourceHandle(
 		*FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")));
 	FSlateDrawElement::MakeCustomVerts(Elements, LayerId, Handle, Vertices, Indices, nullptr, 0, 0);
