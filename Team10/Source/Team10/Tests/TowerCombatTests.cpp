@@ -3,14 +3,21 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "../Enemy/Enemy.h"
+#include "../Enemy/EnemyPath.h"
 #include "../TowerBase.h"
 #include "../TowerProjectile.h"
+#include "../TowerSandWall.h"
 #include "../TowerSummoner.h"
 #include "GameState/T10GameStateBase.h"
+#include "GameMode/T10GameModeBase.h"
 #include "Engine/World.h"
+#include "Engine/DamageEvents.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Components/SphereComponent.h"
+#include "Components/SplineComponent.h"
+#include "Components/WidgetComponent.h"
+#include "EngineUtils.h"
 #include "UObject/UnrealType.h"
 #include "Camera/CameraActor.h"
 #include "PaperFlipbook.h"
@@ -414,6 +421,306 @@ bool FTowerResummonTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("A sold tower cannot be sold again"), Tower->TrySell());
     TestEqual(TEXT("Selling refunds mana once"), GameState->GetMana(),
         AT10GameStateBase::MaxMana);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTowerElementalImpactTest, "Team10.Combat.ElementalImpact",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FTowerElementalImpactTest::RunTest(const FString& Parameters)
+{
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+    if (!TestNotNull(TEXT("Test world"), World))
+    {
+        return false;
+    }
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT
+    {
+        World->DestroyWorld(false);
+        GEngine->DestroyWorldContext(World);
+    };
+    World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+    FURL URL;
+    URL.AddOption(TEXT("game=/Script/Engine.GameModeBase"));
+    World->SetGameMode(URL);
+    World->InitializeActorsForPlay(URL);
+    World->BeginPlay();
+
+    AEnemyPath* Path = World->SpawnActor<AEnemyPath>();
+    const auto SpawnEnemy = [World, Path](float Distance, float Lateral = 0.0f)
+    {
+        FActorSpawnParameters Options;
+        Options.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        AEnemy* Enemy = World->SpawnActor<AEnemy>(FVector(Distance, Lateral, 0), FRotator::ZeroRotator, Options);
+        Enemy->SetPath(Path, Distance);
+        return Enemy;
+    };
+    const auto Fire = [World](AEnemy& Enemy, ETowerImpact Impact)
+    {
+        const FTransform Transform(Enemy.GetActorLocation());
+        ATowerProjectile* Projectile = World->SpawnActorDeferred<ATowerProjectile>(ATowerProjectile::StaticClass(),
+            Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+        Projectile->InitializeProjectile(&Enemy, 10.0f, nullptr);
+        Projectile->SetImpact(Impact);
+        if (Impact == ETowerImpact::Area)
+        {
+            Projectile->InitializeSlow(0.4f, 1.0f, 1.0f);
+            Projectile->InitializeBurn(5.0f, 1.0f, 1.0f);
+        }
+        Projectile->FinishSpawning(Transform);
+        Projectile->Tick(0.0f);
+        return Projectile;
+    };
+
+    AEnemy* Primary = SpawnEnemy(1000.0f);
+    AEnemy* Nearby = SpawnEnemy(1000.0f, 120.0f);
+    AEnemy* Outside = SpawnEnemy(1000.0f, 260.0f);
+    Fire(*Primary, ETowerImpact::Area);
+    for (AEnemy* Enemy : {Primary, Nearby})
+    {
+        TestEqual(TEXT("Area damage reaches targets inside the circle"), Enemy->GetCurrentHp(), Enemy->GetMaxHp() - 10.0f);
+        TestEqual(TEXT("Area slow reaches targets inside the circle"), Enemy->GetCurrentSlowRatio(), 0.4f);
+        TestTrue(TEXT("Area burn reaches targets inside the circle"), Enemy->IsBurning());
+    }
+    TestEqual(TEXT("Enemy outside the circle takes no damage"), Outside->GetCurrentHp(), Outside->GetMaxHp());
+    TestFalse(TEXT("Enemy outside the circle does not burn"), Outside->IsBurning());
+
+    AEnemy* Ahead = SpawnEnemy(1100.0f);
+    AEnemy* Followers[] = {SpawnEnemy(900.0f), SpawnEnemy(800.0f), SpawnEnemy(700.0f),
+        SpawnEnemy(600.0f), SpawnEnemy(500.0f)};
+    AEnemy* OtherPath = SpawnEnemy(950.0f);
+    OtherPath->SetPath(World->SpawnActor<AEnemyPath>(), 950.0f);
+    ATowerProjectile* Bolt = Fire(*Primary, ETowerImpact::LightningChain);
+    TestEqual(TEXT("First follower is unstunned until the bolt reaches it"), Followers[0]->GetCurrentSlowRatio(), 0.0f);
+    Bolt->Tick(0.03f);
+    TestTrue(TEXT("The bolt zigzags laterally near the ground"), FMath::Abs(Bolt->GetActorLocation().Y) > 10.0);
+    Bolt->Tick(0.10f);
+    TestEqual(TEXT("First follower is stunned on contact"), Followers[0]->GetCurrentSlowRatio(), 1.0f);
+    TestEqual(TEXT("Second follower still waits for contact"), Followers[1]->GetCurrentSlowRatio(), 0.0f);
+    for (int32 Index = 1; Index < 4; ++Index)
+    {
+        Bolt->Tick(0.13f);
+        TestEqual(TEXT("Subsequent followers are stunned in route order"), Followers[Index]->GetCurrentSlowRatio(), 1.0f);
+        TestEqual(TEXT("Chained stun does not deal direct damage"), Followers[Index]->GetCurrentHp(), Followers[Index]->GetMaxHp());
+    }
+    TestEqual(TEXT("The fifth follower is outside the chain limit"), Followers[4]->GetCurrentSlowRatio(), 0.0f);
+    TestEqual(TEXT("The chain never hits ahead of the initial enemy"), Ahead->GetCurrentSlowRatio(), 0.0f);
+    TestEqual(TEXT("The chain stays on the same path"), OtherPath->GetCurrentSlowRatio(), 0.0f);
+
+    FVector FirstWallExtent;
+    const float Lifetimes[] = {3.0f, 6.0f, 10.0f};
+    for (int32 Tier = 1; Tier <= 3; ++Tier)
+    {
+        ATowerSandWall* Wall = World->SpawnActor<ATowerSandWall>();
+        Wall->Build(*Path, 500.0f, Tier);
+        TestEqual(TEXT("Sand wall has the lifetime of its tier"), Wall->GetLifeSpan(), Lifetimes[Tier - 1]);
+        TestTrue(TEXT("Enemies stop before crossing a sand wall"), Path->LimitMovement(300.0f, 600.0f) < 500.0f);
+        TestEqual(TEXT("Enemies past the wall keep moving"), Path->LimitMovement(510.0f, 600.0f), 600.0f);
+        FVector Origin;
+        FVector Extent;
+        TArray<AActor*> Attached;
+        Wall->GetAttachedActors(Attached);
+        ATowerBase* Castle = Attached.IsEmpty() ? nullptr : Cast<ATowerBase>(Attached[0]);
+        if (Tier == 3 && !TestNotNull(TEXT("Tier three summons a real castle tower"), Castle))
+        {
+            return false;
+        }
+        const auto ReadWallBounds = [&]()
+        {
+            if (Castle)
+            {
+                const FBoxSphereBounds Bounds = Castle->GetTowerVisual()->Bounds;
+                Origin = Bounds.Origin;
+                Extent = Bounds.BoxExtent;
+            }
+            else
+            {
+                Wall->GetActorBounds(false, Origin, Extent);
+            }
+        };
+        ReadWallBounds();
+        TestTrue(TEXT("Sand wall starts below ground"), Origin.Z + Extent.Z < 0.0);
+        Wall->Tick(0.40f);
+        ReadWallBounds();
+        TestTrue(TEXT("Sand wall rises to ground level"), FMath::IsNearlyZero(Origin.Z - Extent.Z, 0.5));
+        if (Castle)
+        {
+            TestTrue(TEXT("The temporary castle can attack after rising"), Castle->IsPlaced() && Castle->GetEffectiveAttackDamage() > 0.0f);
+            TestFalse(TEXT("The temporary castle cannot be moved"), Castle->CanRelocate(100));
+        }
+        if (Tier == 1)
+        {
+            FirstWallExtent = Extent;
+        }
+        else
+        {
+            TestTrue(TEXT("Wall tiers have identical external dimensions"), FirstWallExtent.Equals(Extent, 0.5));
+        }
+        Wall->Tick(Lifetimes[Tier - 1] - 0.45f);
+        ReadWallBounds();
+        TestTrue(TEXT("Sand wall sinks before expiring"), Origin.Z - Extent.Z < -50.0);
+        Wall->Destroy();
+        TestEqual(TEXT("The route opens when the wall is gone"), Path->LimitMovement(300.0f, 600.0f), 600.0f);
+    }
+
+    UClass* MageClass = LoadClass<ATowerBase>(nullptr,
+        TEXT("/Game/Tower/BP/Normal/NormalMagicianTower.NormalMagicianTower_C"));
+    if (!TestNotNull(TEXT("Mage tower Blueprint"), MageClass))
+    {
+        return false;
+    }
+    AEnemyPath* MagePath = World->SpawnActor<AEnemyPath>();
+    MagePath->Spline->SetSplinePoints({FVector(2400, 0, 0), FVector(3600, 0, 0)}, ESplineCoordinateSpace::World);
+    AEnemy* FirstOnRoute = SpawnEnemy(2870.0f);
+    AEnemy* SecondOnRoute = SpawnEnemy(3130.0f);
+    AEnemy* AwayFromRoute = SpawnEnemy(3000.0f, 245.0f);
+    FirstOnRoute->SetPath(MagePath, 470.0f);
+    SecondOnRoute->SetPath(MagePath, 730.0f);
+    for (AEnemy* Enemy : {FirstOnRoute, SecondOnRoute, AwayFromRoute})
+    {
+        Enemy->SetActorTickEnabled(false);
+    }
+    AwayFromRoute->SetActorLocation(FVector(3000.0f, -245.0f, 0.0f));
+    ATowerBase* Mage = World->SpawnActor<ATowerBase>(MageClass, FVector(3000.0f, 185.0f, 0.0f), FRotator::ZeroRotator);
+    if (!TestNotNull(TEXT("Mage tower"), Mage))
+    {
+        return false;
+    }
+    Mage->ConfirmPlacement();
+    UPaperSpriteComponent* Orb = FindObjectFast<UPaperSpriteComponent>(Mage, TEXT("AttackPreviewSprite"));
+    if (!TestNotNull(TEXT("Retained magic projectile component"), Orb))
+    {
+        return false;
+    }
+    for (int32 Frame = 0; Frame < 180; ++Frame)
+    {
+        ++GFrameCounter;
+        World->Tick(LEVELTICK_All, 0.025f);
+        if (FirstOnRoute->GetCurrentHp() < FirstOnRoute->GetMaxHp() &&
+            SecondOnRoute->GetCurrentHp() < SecondOnRoute->GetMaxHp())
+        {
+            break;
+        }
+    }
+    TestFalse(TEXT("The retained magic projectile is hidden"), Orb->IsVisible());
+    TestEqual(TEXT("First route enemy takes one hit"), FirstOnRoute->GetCurrentHp(),
+        FirstOnRoute->GetMaxHp() - Mage->GetEffectiveAttackDamage());
+    TestEqual(TEXT("Second route enemy takes one hit"), SecondOnRoute->GetCurrentHp(),
+        SecondOnRoute->GetMaxHp() - Mage->GetEffectiveAttackDamage());
+    TestEqual(TEXT("The laser leaves enemies off its route unharmed"), AwayFromRoute->GetCurrentHp(), AwayFromRoute->GetMaxHp());
+    TestFalse(TEXT("The mage sweeps without spawning projectiles"), static_cast<bool>(TActorIterator<ATowerProjectile>(World)));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSlimeSandWallTest, "Team10.Combat.SlimeSandWall",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSlimeSandWallTest::RunTest(const FString& Parameters)
+{
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+    if (!TestNotNull(TEXT("Test world"), World))
+    {
+        return false;
+    }
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    ON_SCOPE_EXIT
+    {
+        World->DestroyWorld(false);
+        GEngine->DestroyWorldContext(World);
+    };
+    World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+    FURL URL;
+    URL.AddOption(TEXT("game=/Script/Team10.T10GameModeBase"));
+    World->SetGameMode(URL);
+    World->InitializeActorsForPlay(URL);
+    World->BeginPlay();
+
+    AEnemyPath* Path = World->SpawnActor<AEnemyPath>();
+    Path->Spline->SetSplinePoints({FVector::ZeroVector, FVector(1600, 0, 0)}, ESplineCoordinateSpace::World);
+    ATowerSandWall* Wall = World->SpawnActor<ATowerSandWall>();
+    Wall->Build(*Path, 800.0f, 1);
+    const float StopDistance = Path->LimitMovement(0.0f, 1600.0f);
+    UClass* KingClass = LoadClass<AEnemy>(nullptr, TEXT("/Game/Enemy/BP/King_Slime.King_Slime_C"));
+    if (!TestNotNull(TEXT("King slime class"), KingClass))
+    {
+        return false;
+    }
+    const FTransform Transform(FVector(StopDistance, 0, 0));
+    AEnemy* King = World->SpawnActorDeferred<AEnemy>(KingClass, Transform, nullptr, nullptr,
+        ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if (!TestNotNull(TEXT("King slime"), King))
+    {
+        return false;
+    }
+    King->SetPath(Path, StopDistance);
+    King->FinishSpawning(Transform);
+    FDamageEvent Damage;
+    King->TakeDamage(King->GetMaxHp(), Damage, nullptr, nullptr);
+
+    TArray<float> OffspringDistances;
+    for (TActorIterator<AEnemy> Enemy(World); Enemy; ++Enemy)
+    {
+        if (*Enemy != King && Enemy->IsAlive() && Enemy->GetPath() == Path)
+        {
+            const float Distance = Enemy->GetPathDistance();
+            TestTrue(TEXT("Offspring cannot spawn past the sand wall"), Distance <= StopDistance + UE_KINDA_SMALL_NUMBER);
+            OffspringDistances.AddUnique(Distance);
+        }
+    }
+    TestEqual(TEXT("All three offspring spread out before the wall"), OffspringDistances.Num(), 3);
+    Wall->Destroy();
+
+    UClass* LowClass = LoadClass<ATowerBase>(nullptr, TEXT("/Game/Tower/BP/Normal/NormalCastle.NormalCastle_C"));
+    UClass* HighClass = LoadClass<ATowerBase>(nullptr, TEXT("/Game/Tower/BP/Epic/EpicCastle.EpicCastle_C"));
+    if (!TestNotNull(TEXT("Normal castle class"), LowClass) || !TestNotNull(TEXT("Epic castle class"), HighClass))
+    {
+        return false;
+    }
+    ATowerBase* Low = World->SpawnActor<ATowerBase>(LowClass, FVector(800, -250, 0), FRotator::ZeroRotator);
+    ATowerBase* High = World->SpawnActor<ATowerBase>(HighClass, FVector(800, 250, 0), FRotator::ZeroRotator);
+    if (!TestNotNull(TEXT("Normal castle"), Low) || !TestNotNull(TEXT("Epic castle"), High))
+    {
+        return false;
+    }
+    Low->ConfirmPlacement();
+    High->ConfirmPlacement();
+    World->GetAuthGameMode<AT10GameModeBase>()->RequestStartWave();
+    for (TActorIterator<AEnemy> It(World); It; ++It)
+    {
+        It->Destroy();
+    }
+    for (int32 Frame = 0; Frame < 150; ++Frame)
+    {
+        Low->Tick(0.05f);
+    }
+    const UWidgetComponent* Gauge = FindObjectFast<UWidgetComponent>(Low, TEXT("SandChargeGauge"));
+    if (TestNotNull(TEXT("The castle has a charge widget component"), Gauge))
+    {
+        TestTrue(TEXT("The charge widget is rendered in world space"), Gauge->GetWidgetSpace() == EWidgetSpace::World);
+        TestEqual(TEXT("The charge widget has a fixed draw size"), Gauge->GetDrawSize(), FVector2D(14.0, 140.0));
+        TestTrue(TEXT("The charge widget has Slate content"), Gauge->GetSlateWidget().IsValid());
+    }
+    const FFloatProperty* DisplayCharge = FindFProperty<FFloatProperty>(ATowerBase::StaticClass(), TEXT("DisplayedSandCharge"));
+    TestTrue(TEXT("The sand gauge is half full after 7.5 seconds"),
+        FMath::IsNearlyEqual(DisplayCharge->GetPropertyValue_InContainer(Low), 7.5f, 0.001f));
+    Low->Tick(7.5f);
+    TestTrue(TEXT("A delayed frame does not instantly fill the sand gauge"),
+        FMath::IsNearlyEqual(DisplayCharge->GetPropertyValue_InContainer(Low), 7.6f, 0.001f));
+    High->Tick(15.0f);
+    TestFalse(TEXT("A charged castle holds its wall until an enemy appears"), static_cast<bool>(TActorIterator<ATowerSandWall>(World)));
+    AEnemy* Incoming = World->SpawnActor<AEnemy>(FVector(800, 0, 0), FRotator::ZeroRotator);
+    Incoming->SetPath(Path, 800.0f);
+    Low->Tick(0.1f);
+    High->Tick(0.1f);
+    int32 WallCount = 0;
+    for (TActorIterator<ATowerSandWall> It(World); It; ++It)
+    {
+        ++WallCount;
+        TestTrue(TEXT("The higher tier builds the shared wall"), It->GetOwner() == High);
+        TestEqual(TEXT("The shared wall combines both durations"), It->GetLifeSpan(), 13.0f);
+    }
+    TestEqual(TEXT("Facing castles produce one wall"), WallCount, 1);
     return true;
 }
 

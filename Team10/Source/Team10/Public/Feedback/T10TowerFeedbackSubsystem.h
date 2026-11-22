@@ -6,6 +6,7 @@
 
 class ATowerBase;
 class UT10TowerLogWidget;
+enum class ETowerAttackStyle : uint8;
 
 UENUM(BlueprintType)
 enum class ET10TowerFeedbackEvent : uint8
@@ -68,6 +69,8 @@ class TEAM10_API UT10TowerFeedbackSubsystem : public UTickableWorldSubsystem
 
 public:
 	void PrecacheLegendaryEffects(AActor& Host);
+	void PlayEnemyHitSound();
+	void PlayTowerAttackSound(ETowerAttackStyle Style, FName TowerClass);
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Deinitialize() override;
 	virtual void Tick(float DeltaTime) override;
@@ -96,6 +99,11 @@ public:
 	FT10OnTowerFeedback OnTowerFeedback;
 
 private:
+	enum class ECombatSound : uint8;
+	void PlayCombatSound(ECombatSound Sound);
+	void PlayPcm(const TArray<int16>& Pcm, float Volume);
+	TMap<ECombatSound, double> LastCombatSoundTime;
+
 	struct FPlacedTower
 	{
 		int32 Star = 1;

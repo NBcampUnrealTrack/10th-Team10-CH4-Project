@@ -27,6 +27,13 @@ public:
 
     void SetPath(AEnemyPath* InPath, float StartDistance = 0.0f);
     static int32 GetWaveEnemyCount(const UClass* EnemyClass);
+    AEnemyPath* GetPath() const { return Path.Get(); }
+    float GetPathDistance() const { return DistanceAlongPath; }
+    FVector GetFootLocation() const
+    {
+        const double FootHeight = SpriteFootHeight.IsSet() ? SpriteFootHeight.GetValue() : 0.0;
+        return GetActorLocation() + FVector(0.0, 0.0, FootHeight * GetActorScale3D().Z);
+    }
 
     UFUNCTION(BlueprintCallable, Category = "Enemy|Debuff")
     void ApplySlow(float Ratio, float Duration);

@@ -15,6 +15,7 @@
 
 #include "GameMode/T10GameModeBase.h"
 #include "GameState/T10GameStateBase.h"
+#include "Feedback/T10TowerFeedbackSubsystem.h"
 // Sets default values
 
 
@@ -150,6 +151,10 @@ float AEnemy::TakeDamage(
         FMath::Min(CurrentHp, AcceptedDamage);
 
     CurrentHp -= AppliedDamage;
+    if (UT10TowerFeedbackSubsystem* Feedback = GetWorld()->GetSubsystem<UT10TowerFeedbackSubsystem>())
+    {
+        Feedback->PlayEnemyHitSound();
+    }
     AT10GameModeBase* GM = GetWorld()->GetAuthGameMode<AT10GameModeBase>();
     if (GM && CombatTrait == ECombatTrait::Dragon)
     {
@@ -223,11 +228,12 @@ void AEnemy::Tick(float DeltaTime)
 
     const float SafeSpeed = CalculateMoveSpeed(StrongestSlowRatio);
 
-    DistanceAlongPath = FMath::Clamp(
+    const float NextDistance = FMath::Clamp(
         DistanceAlongPath + SafeSpeed * DeltaTime,
         0.0f,
         PathLength
     );
+    DistanceAlongPath = Path->LimitMovement(DistanceAlongPath, NextDistance);
 
     UpdatePathTransform();
 

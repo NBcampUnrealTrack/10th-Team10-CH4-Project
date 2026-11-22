@@ -68,10 +68,9 @@ void ATowerBase::InitializeAttackVisuals()
     Top.Z = Visual->Bounds.GetBox().Max.Z;
     AttackLauncher->SetWorldLocation(Top);
 
-    if (AttackStyle == ETowerAttackStyle::Crossbow || AttackStyle == ETowerAttackStyle::Magic)
+    if (AttackStyle == ETowerAttackStyle::Crossbow)
     {
         Projectile->ApplyAttackSprite(*AttackPreviewSprite, AttackProjectileSprite, AttackVisualTier, false);
-        AttackPreviewScale = AttackPreviewSprite->GetRelativeScale3D();
     }
 
     const FBox LauncherBounds = AttackLauncher->CalcBounds(FTransform::Identity).GetBox();
@@ -86,9 +85,6 @@ void ATowerBase::InitializeAttackVisuals()
     else
     {
         AttackPreviewSprite->SetRelativeLocation(FVector(0, 0, 20));
-        AttackChargeLight->SetRelativeLocation(AttackPreviewSprite->GetRelativeLocation());
-        AttackChargeLight->SetAttenuationRadius(140.0f + 35.0f * AttackVisualTier);
-        AttackChargeLight->SetLightColor(FLinearColor(0.55f, 0.2f, 1.0f));
     }
 }
 
@@ -178,7 +174,6 @@ void ATowerBase::AimAttackLauncher(const AEnemy& Target, float DeltaSeconds)
 void ATowerBase::PlayAttackVisuals()
 {
     LastAttackVisualTime = GetWorld()->GetTimeSeconds();
-    ChargeStartTime = LastAttackVisualTime;
     if (LoadedProjectiles.IsValidIndex(NextLoadedProjectile))
     {
         LoadedProjectiles[NextLoadedProjectile++]->SetVisibility(false);
@@ -192,13 +187,9 @@ void ATowerBase::PlayAttackVisuals()
             }
         }
     }
-    if (AttackStyle == ETowerAttackStyle::Crossbow || AttackStyle == ETowerAttackStyle::Magic)
+    if (AttackStyle == ETowerAttackStyle::Crossbow)
     {
         AttackPreviewSprite->SetVisibility(false);
-    }
-    if (AttackStyle == ETowerAttackStyle::Magic)
-    {
-        AttackChargeLight->SetVisibility(false);
     }
 }
 
@@ -221,23 +212,6 @@ void ATowerBase::UpdateAttackVisuals(float DeltaSeconds)
     }
     const float Interval = GetEffectiveAttackInterval();
     const double SinceShot = LastAttackVisualTime < 0.0 ? Interval : Now - LastAttackVisualTime;
-    if (AttackStyle == ETowerAttackStyle::Magic)
-    {
-        if (ChargeStartTime < 0.0)
-        {
-            ChargeStartTime = Now;
-        }
-
-        const float Charge = FMath::Clamp(static_cast<float>((Now - ChargeStartTime) / Interval), 0.0f, 1.0f);
-        const float Pulse = 0.92f + 0.08f * FMath::Sin(Now * 12.0);
-        const bool bShowCharge = Charge > 0.06f;
-        AttackPreviewSprite->SetRelativeScale3D(AttackPreviewScale * (0.15f + 0.70f * Charge) * Pulse);
-        AttackPreviewSprite->SetVisibility(bShowCharge);
-        AttackChargeLight->SetIntensity((120.0f + 110.0f * AttackVisualTier) * FMath::Square(Charge) * Pulse);
-        AttackChargeLight->SetVisibility(bShowCharge);
-        return;
-    }
-
     if (!AttackLauncherMesh)
     {
         return;
