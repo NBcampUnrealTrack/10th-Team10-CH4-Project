@@ -5,7 +5,11 @@
 #include "Engine/GameInstance.h"
 #include "T10GameInstance.generated.h"
 
+enum class ET10MenuScreen : uint8 { Title, Settings, StageSelection };
+
 class SWidget;
+class UAudioComponent;
+class USoundWave;
 class UT10StageProgressSave;
 class UGameViewportClient;
 class UTexture2D;
@@ -24,6 +28,7 @@ public:
 	float GetMasterVolume() const { return MasterVolume; }
 	void SetMasterVolume(float Value);
 	void RevealMenu();
+	void PlayMenuMusic(ET10MenuScreen Screen);
 	void FadeBetweenMenus(TFunction<void()> SwapMenu);
 	bool IsStageEntryPending() const;
 
@@ -62,6 +67,7 @@ private:
 		FadeFromBlack
 	};
 
+	void StopMenuMusic();
 	void SetTransitionPhase(EScreenTransition Phase);
 	bool TickTransition(float DeltaSeconds);
 	void PrecacheStageTowerVisuals(UWorld& World);
@@ -73,6 +79,18 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> LoadingArtworkTexture;
+
+	UPROPERTY()
+	TObjectPtr<USoundWave> MenuTrack;
+
+	UPROPERTY()
+	TObjectPtr<USoundWave> SettingsTrack;
+
+	UPROPERTY()
+	TObjectPtr<USoundWave> StageSelectionTrack;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> MenuMusic;
 
 	TSharedPtr<FSlateBrush> LoadingArtworkBrush;
 	TSharedPtr<SWidget> TransitionOverlay;

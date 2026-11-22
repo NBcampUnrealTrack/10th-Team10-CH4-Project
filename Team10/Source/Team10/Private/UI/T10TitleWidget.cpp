@@ -1,5 +1,10 @@
 #include "UI/T10TitleWidget.h"
 #include "UI/T10UIFont.h"
+#include "UI/T10QuitPrompt.h"
+#include "GameInstance/T10GameInstance.h"
+#include "Components/Slider.h"
+#include "Components/Overlay.h"
+#include "InputCoreTypes.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -20,6 +25,7 @@
 #include "Engine/Texture2D.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Kismet/GameplayStatics.h"
 #include "Styling/CoreStyle.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -79,6 +85,7 @@ UT10TitleWidget::UT10TitleWidget(const FObjectInitializer& ObjectInitializer)
 void UT10TitleWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
+	SetIsFocusable(true);
 
 	if (Start)
 	{
@@ -146,8 +153,22 @@ void UT10TitleWidget::NativeOnInitialized()
 	Exit->OnClicked.AddDynamic(this, &UT10TitleWidget::OnExitButtonClicked);
 	TitleMenu = Menu;
 	OptionsMenu = Tree.ConstructWidget<UVerticalBox>();
-	OptionsMenu->AddChildToVerticalBox(MenuText(Tree, LOCTEXT("DisplaySettings", "화면 설정"), 40))
+	OptionsMenu->AddChildToVerticalBox(MenuText(Tree, LOCTEXT("DisplaySettings", "설정"), 40))
 		->SetPadding(FMargin(0, 0, 0, 24));
+	OptionsMenu->AddChildToVerticalBox(MenuText(Tree, LOCTEXT("MenuMasterVolume", "전체 음향"), 23));
+	USlider* MasterSlider = Tree.ConstructWidget<USlider>();
+	MasterSlider->SetSliderBarColor(Gold);
+	MasterSlider->SetSliderHandleColor(Ivory);
+	if (const UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+	{
+		MasterSlider->SetValue(Instance->GetMasterVolume());
+	}
+	MasterSlider->OnValueChanged.AddDynamic(this, &UT10TitleWidget::SetTitleVolume);
+	USizeBox* SliderSize = Tree.ConstructWidget<USizeBox>();
+	SliderSize->SetWidthOverride(382.0f);
+	SliderSize->SetHeightOverride(54.0f);
+	SliderSize->SetContent(MasterSlider);
+	OptionsMenu->AddChildToVerticalBox(SliderSize)->SetPadding(FMargin(0, 0, 0, 10));
 	UButton* DisplayMode = Tree.ConstructWidget<UButton>();
 	AddMenuButton(Tree, *OptionsMenu, *DisplayMode, LOCTEXT("ToggleDisplayMode", "전체 화면 전환"), Navy);
 	DisplayMode->OnClicked.AddDynamic(this, &UT10TitleWidget::ToggleDisplayMode);
@@ -166,6 +187,11 @@ void UT10TitleWidget::NativeOnInitialized()
 	MenuSlot->SetAnchors(FAnchors(0.085f, 0.15f, 0.44f, 0.79f));
 	MenuSlot->SetOffsets(FMargin(0.0f));
 	MenuSlot->SetZOrder(1);
+
+	const FT10QuitPrompt Prompt = BuildT10QuitPrompt(Tree, *Canvas);
+	TitleQuitPrompt = Prompt.Panel;
+	Prompt.Cancel->OnClicked.AddUniqueDynamic(this, &UT10TitleWidget::OnExitButtonClicked);
+	Prompt.Confirm->OnClicked.AddUniqueDynamic(this, &UT10TitleWidget::ConfirmTitleExit);
 }
 
 void UT10TitleWidget::OnStartButtonClicked()
@@ -183,6 +209,11 @@ void UT10TitleWidget::OnOptionButtonClicked()
 		const bool bShowOptions = OptionsMenu->GetVisibility() == ESlateVisibility::Collapsed;
 		TitleMenu->SetVisibility(bShowOptions ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
 		OptionsMenu->SetVisibility(bShowOptions ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+		{
+			Instance->PlayMenuMusic(bShowOptions ? ET10MenuScreen::Settings : ET10MenuScreen::Title);
+		}
+		SetKeyboardFocus();
 	}
 }
 
@@ -196,7 +227,44 @@ void UT10TitleWidget::ToggleDisplayMode()
 	}
 }
 
+FReply UT10TitleWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+{
+	if (Event.GetKey() != EKeys::Escape)
+	{
+		return Super::NativeOnPreviewKeyDown(Geometry, Event);
+	}
+	if (!Event.IsRepeat())
+	{
+		if (OptionsMenu && OptionsMenu->IsVisible())
+		{
+			OnOptionButtonClicked();
+		}
+		else
+		{
+			OnExitButtonClicked();
+		}
+	}
+	return FReply::Handled();
+}
+
+void UT10TitleWidget::SetTitleVolume(float Value)
+{
+	if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+	{
+		Instance->SetMasterVolume(Value);
+	}
+}
+
 void UT10TitleWidget::OnExitButtonClicked()
+{
+	if (TitleQuitPrompt)
+	{
+		TitleQuitPrompt->SetVisibility(TitleQuitPrompt->IsVisible() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+		SetKeyboardFocus();
+	}
+}
+
+void UT10TitleWidget::ConfirmTitleExit()
 {
 	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
 }

@@ -201,6 +201,12 @@ AT10GameModeBase::AT10GameModeBase()
 	MidBossMusic = MidBoss.Object;
 	ClearSound = Clear.Object;
 	DefeatSound = Defeat.Object;
+	static ConstructorHelpers::FObjectFinder<USoundWave> Results(
+		TEXT("/Game/Team10/Audio/BGM_ResultDawn.BGM_ResultDawn"));
+	ResultMusic = Results.Object;
+	static ConstructorHelpers::FObjectFinder<USoundWave> DefeatTrack(
+		TEXT("/Game/Team10/Audio/BGM_ResultQuiet.BGM_ResultQuiet"));
+	DefeatMusic = DefeatTrack.Object;
 }
 
 void AT10GameModeBase::BeginPlay()
@@ -242,6 +248,10 @@ void AT10GameModeBase::StartStagePhase()
 void AT10GameModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	StopStageMusic();
+	if (IsValid(ResultMusicComponent))
+	{
+		ResultMusicComponent->Stop();
+	}
 	GetWorldTimerManager().ClearTimer(AutoWaveStartTimerHandle);
 	GetWorldTimerManager().ClearTimer(ManaRegenTimerHandle);
 	GetWorldTimerManager().ClearTimer(NightPlacementGlowTimerHandle);
@@ -329,6 +339,18 @@ void AT10GameModeBase::StopStageMusic()
 void AT10GameModeBase::PlayStageResult(USoundWave* Sound)
 {
 	StopStageMusic();
+	USoundWave* Track = Sound == DefeatSound ? DefeatMusic.Get() : ResultMusic.Get();
+	if (Track)
+	{
+		Track->bLooping = true;
+		ResultMusicComponent = UGameplayStatics::CreateSound2D(this, Track);
+		if (ResultMusicComponent)
+		{
+			ResultMusicComponent->bIsUISound = true;
+			ResultMusicComponent->FadeIn(2.3f, 0.32f);
+			UE_LOG(LogTemp, Log, TEXT("Result music: %s"), *GetNameSafe(Track));
+		}
+	}
 	if (UAudioComponent* Result = UGameplayStatics::CreateSound2D(this, Sound, 0.55f))
 	{
 		Result->bIsUISound = true;

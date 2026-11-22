@@ -8,6 +8,7 @@
 #include "InputAction.h"
 #include "Engine/LocalPlayer.h"
 #include "InputCoreTypes.h"
+#include "Components/InputComponent.h"
 
 AT10PlayerController::AT10PlayerController()
 {
@@ -95,6 +96,11 @@ void AT10PlayerController::UpdateCamera(float DeltaTime)
 void AT10PlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
+	if (InputComponent)
+	{
+		InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AT10PlayerController::OnEscapeInput)
+			.bExecuteWhenPaused = true;
+	}
 
 	UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(InputComponent);
 	if (!EnhancedInput)
@@ -129,11 +135,14 @@ void AT10PlayerController::OnPauseInput()
 
 void AT10PlayerController::OnOptionsInput()
 {
-	if (AT10GameModeBase* GM = GetWorld()->GetAuthGameMode<AT10GameModeBase>())
+	if (!IsInputKeyDown(EKeys::Escape))
 	{
-		GM->RequestTogglePause();
+		OnOptionRequested.Broadcast();
 	}
+}
 
+void AT10PlayerController::OnEscapeInput()
+{
 	OnOptionRequested.Broadcast();
 }
 

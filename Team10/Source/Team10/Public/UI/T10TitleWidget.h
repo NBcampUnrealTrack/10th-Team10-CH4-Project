@@ -8,6 +8,7 @@ class UUserWidget;
 class UButton;
 class UTexture2D;
 class UVerticalBox;
+class UOverlay;
 
 UCLASS()
 class TEAM10_API UT10TitleWidget : public UUserWidget
@@ -37,10 +38,20 @@ public:
 
 protected:
 	virtual void NativeOnInitialized() override;
+	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 
 private:
 	UFUNCTION()
 	void ToggleDisplayMode();
+
+	UFUNCTION()
+	void SetTitleVolume(float Value);
+
+	UFUNCTION()
+	void ConfirmTitleExit();
+
+	UPROPERTY()
+	TObjectPtr<UOverlay> TitleQuitPrompt;
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> BackgroundArt;

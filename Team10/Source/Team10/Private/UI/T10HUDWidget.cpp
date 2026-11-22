@@ -1,4 +1,5 @@
 #include "UI/T10HUDWidget.h"
+#include "Controller/T10PlayerController.h"
 #include "GameState/T10GameStateBase.h"
 #include "Augment/T10AugmentSubsystem.h"
 #include "Components/Button.h"
@@ -47,6 +48,7 @@ namespace
 void UT10HUDWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	SetIsFocusable(true);
 	SetVisibility(ESlateVisibility::Visible);
 
 	UWorld* World = GetWorld();
@@ -64,6 +66,10 @@ void UT10HUDWidget::NativeConstruct()
 	}
 
 	BuildCombatLayout();
+	if (AT10PlayerController* Controller = Cast<AT10PlayerController>(GetOwningPlayer()))
+	{
+		Controller->OnOptionRequested.AddUniqueDynamic(this, &UT10HUDWidget::HandleHUDBack);
+	}
 
 	if (Pause)
 	{
@@ -152,6 +158,11 @@ void UT10HUDWidget::OnPhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhas
 	if (SettingsPanel)
 	{
 		SettingsPanel->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (HelpPanel && IsGameResultPhase(NewPhase))
+	{
+		HelpPanel->SetVisibility(ESlateVisibility::Collapsed);
+		bHelpPausedGame = false;
 	}
 	if (IsGameResultPhase(NewPhase))
 	{
@@ -662,6 +673,10 @@ void UT10HUDWidget::ShowRelocationPreview(ATowerBase& Tower, const FVector& Dest
 
 void UT10HUDWidget::NativeDestruct()
 {
+	if (AT10PlayerController* Controller = Cast<AT10PlayerController>(GetOwningPlayer()))
+	{
+		Controller->OnOptionRequested.RemoveDynamic(this, &UT10HUDWidget::HandleHUDBack);
+	}
 	CancelPlacementDrag();
 	ReleasePlacementMouseCapture();
 	HideTowerInfo();

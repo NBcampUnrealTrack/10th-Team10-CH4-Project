@@ -13,6 +13,8 @@
 #include "Components/Overlay.h"
 #include "Components/NativeWidgetHost.h"
 #include "Rendering/DrawElements.h"
+#include "Layout/Clipping.h"
+#include "Widgets/SCompoundWidget.h"
 #include "Widgets/SLeafWidget.h"
 #include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
@@ -26,6 +28,107 @@ namespace
 	const FLinearColor AugmentIvory(FColor::FromHex(TEXT("F1E1C3")));
 	const FLinearColor CardBlack(FColor::FromHex(TEXT("11100E")));
 	const FLinearColor InnerGold(FColor::FromHex(TEXT("795A31")));
+	class SAugmentCardPaper final : public SCompoundWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SAugmentCardPaper) {}
+			SLATE_DEFAULT_SLOT(FArguments, Content)
+			SLATE_ATTRIBUTE(float, Burn)
+			SLATE_ATTRIBUTE(float, Issue)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& Args)
+		{
+			Burn = Args._Burn;
+			Issue = Args._Issue;
+			ChildSlot[Args._Content.Widget];
+		}
+
+		int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Culling,
+			FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override
+		{
+			const float BurnProgress = Burn.Get(-1.0f);
+			const float IssueProgress = Issue.Get(-1.0f);
+			if (BurnProgress < 0.0f && IssueProgress < 0.0f)
+			{
+				return SCompoundWidget::OnPaint(Args, Geometry, Culling, Elements, Layer, Style, bEnabled);
+			}
+			FVector2D Visible = Geometry.GetLocalSize();
+			if (BurnProgress >= 0.0f)
+			{
+				Visible.Y *= 1.0f - BurnProgress;
+			}
+			else
+			{
+				Visible.X *= IssueProgress;
+			}
+			Elements.PushClip(FSlateClippingZone(Geometry.ToPaintGeometry(Visible, FSlateLayoutTransform())));
+			const int32 Painted = SCompoundWidget::OnPaint(Args, Geometry, Culling, Elements, Layer, Style, bEnabled);
+			Elements.PopClip();
+			return Painted;
+		}
+
+	private:
+		TAttribute<float> Burn;
+		TAttribute<float> Issue;
+	};
+
+	class SAugmentCardInkEffect final : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SAugmentCardInkEffect) {}
+			SLATE_ATTRIBUTE(float, Burn)
+			SLATE_ATTRIBUTE(float, Flip)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& Args) { Burn = Args._Burn; Flip = Args._Flip; }
+
+		FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
+
+		int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
+			FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool) const override
+		{
+			const FVector2f Size(Geometry.GetLocalSize());
+			const auto Draw = [&](TArray<FVector2f> Points, const FLinearColor& Color, float Width)
+			{
+				FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), MoveTemp(Points),
+					ESlateDrawEffect::None, Color, true, Width);
+			};
+			const float BurnProgress = Burn.Get(-1.0f);
+			const float FlipProgress = Flip.Get(-1.0f);
+			if (BurnProgress >= 0.0f)
+			{
+				const float EdgeY = Size.Y * (1.0f - BurnProgress);
+				TArray<FVector2f> EmberEdge;
+				for (int32 Index = 0; Index <= 22; ++Index)
+				{
+					const float X = Size.X * Index / 22.0f;
+					const float Y = FMath::Clamp(EdgeY + 7.0f * FMath::Sin(Index * 4.17f + BurnProgress * 27.0f), 0.0f, Size.Y);
+					EmberEdge.Add({X, Y});
+					if (Index % 2 == 0)
+					{
+						const float Rise = 8.0f + 25.0f * FMath::Frac(BurnProgress * 3.0f + Index * 0.219f);
+						const FVector2f Spark(X + 5.0f * FMath::Sin(static_cast<float>(Index)), Y - Rise);
+						Draw({Spark, Spark + FVector2f(2, -4)}, FLinearColor(1.0f, 0.46f, 0.09f, 0.85f), 2.2f);
+					}
+				}
+				Draw(EmberEdge, FLinearColor(1.0f, 0.21f, 0.015f, 0.36f), 7.0f);
+				Draw(MoveTemp(EmberEdge), FLinearColor(1.0f, 0.67f, 0.18f, 0.95f), 2.2f);
+			}
+			else if (FlipProgress >= 0.0f && FlipProgress < 1.0f)
+			{
+				const float X = Size.X * FlipProgress;
+				const float Sheen = FMath::Sin(PI * FlipProgress);
+				Draw({{X, 8.0f}, {X, Size.Y - 8.0f}}, FLinearColor(1.0f, 0.74f, 0.36f, 0.32f * Sheen), 13.0f);
+				Draw({{X, 8.0f}, {X, Size.Y - 8.0f}}, FLinearColor(1.0f, 0.90f, 0.62f, 0.85f * Sheen), 2.5f);
+			}
+			return Layer;
+		}
+
+	private:
+		TAttribute<float> Burn;
+		TAttribute<float> Flip;
+	};
+
 	class SAugmentRefreshIcon final : public SLeafWidget
 	{
 	public:
@@ -103,17 +206,15 @@ void UT10AugmentSelectWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 		{
 			Animation.BurnTime += InDeltaTime;
 			const float Burn = FMath::Clamp(Animation.BurnTime / 0.28f, 0.0f, 1.0f);
-			Visual->SetRenderTransformPivot(FVector2D(0.5, 0.0));
-			Visual->SetRenderScale(FVector2D(1.0, 1.0 - 0.90 * Burn));
-			Visual->SetRenderOpacity(1.0f - 0.78f * Burn);
-			Transition->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.22f, 0.055f, 0.012f, 0.88f), 9.0f,
-				FLinearColor(1.0f, 0.34f, 0.055f), 4.0f));
-			Transition->SetRenderOpacity(Burn);
+			Visual->SetRenderScale(FVector2D(1.0));
+			OptionButtons[Index]->SetRenderOpacity(1.0f);
+			CardGlows[Index]->SetRenderOpacity(0.0f);
+			Transition->SetRenderOpacity(0.0f);
 			if (Burn >= 1.0f)
 			{
 				Animation.BurnTime = -1.0f;
 				Animation.RevealTime = 0.0f;
-				Animation.bDrop = true;
+				Animation.bReissue = true;
 				if (UWorld* World = GetWorld())
 				{
 					if (UT10AugmentSubsystem* Subsystem = World->GetSubsystem<UT10AugmentSubsystem>())
@@ -129,14 +230,12 @@ void UT10AugmentSelectWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 		{
 			Animation.RevealTime = FMath::Min(0.38f, Animation.RevealTime + InDeltaTime);
 			const float Progress = FMath::Clamp(Animation.RevealTime / 0.38f, 0.0f, 1.0f);
-			const float Width = FMath::Max(0.04f, FMath::Abs(FMath::Cos(PI * Progress)));
+			OptionButtons[Index]->SetRenderOpacity(1.0f);
 			Visual->SetRenderTransformPivot(FVector2D(0.5, 0.5));
-			Visual->SetRenderScale(FVector2D(Width, 1.0));
+			Visual->SetRenderScale(FVector2D(1.0));
 			Visual->SetRenderOpacity(Animation.RevealTime <= 0.0f ? 0.0f : 1.0f);
-			const float DropOffset = Animation.bDrop ? -38.0f * FMath::Square(1.0f - Progress) : 0.0f;
-			Visual->SetRenderTranslation(FVector2D(0, DropOffset));
 			Transition->SetBrush(FSlateRoundedBoxBrush(CardBlack, 14.0f, AugmentGold, 3.0f));
-			Transition->SetRenderOpacity(Progress < 0.5f ? 1.0f : 0.0f);
+			Transition->SetRenderOpacity(Animation.bReissue ? 0.0f : 1.0f - FMath::SmoothStep(0.35f, 0.66f, Progress));
 			continue;
 		}
 
@@ -347,7 +446,35 @@ void UT10AugmentSelectWidget::BuildSelectionLayout()
 		UOverlaySlot* GlowSlot = Visual->AddChildToOverlay(Glow);
 		GlowSlot->SetHorizontalAlignment(HAlign_Fill);
 		GlowSlot->SetVerticalAlignment(VAlign_Fill);
-		UOverlaySlot* ButtonSlot = Visual->AddChildToOverlay(OptionButton);
+		const TWeakObjectPtr<UT10AugmentSelectWidget> Widget(this);
+		const auto BurnProgress = [Widget, Index]()
+		{
+			if (const UT10AugmentSelectWidget* View = Widget.Get(); View && View->CardAnimations.IsValidIndex(Index))
+			{
+				const float Time = View->CardAnimations[Index].BurnTime;
+				return Time >= 0.0f ? FMath::Clamp(Time / 0.28f, 0.0f, 1.0f) : -1.0f;
+			}
+			return -1.0f;
+		};
+		UNativeWidgetHost* Paper = WidgetTree->ConstructWidget<UNativeWidgetHost>();
+		Paper->SetContent(SNew(SAugmentCardPaper)
+			.Burn_Lambda(BurnProgress)
+			.Issue_Lambda([Widget, Index]()
+			{
+				if (const UT10AugmentSelectWidget* View = Widget.Get(); View && View->CardAnimations.IsValidIndex(Index))
+				{
+					const FCardAnimation& Motion = View->CardAnimations[Index];
+					if (Motion.bReissue && Motion.RevealTime < 0.38f)
+					{
+						return FMath::Clamp(Motion.RevealTime / 0.38f, 0.0f, 1.0f);
+					}
+				}
+				return -1.0f;
+			})
+			[
+				OptionButton->TakeWidget()
+			]);
+		UOverlaySlot* ButtonSlot = Visual->AddChildToOverlay(Paper);
 		ButtonSlot->SetHorizontalAlignment(HAlign_Fill);
 		ButtonSlot->SetVerticalAlignment(VAlign_Fill);
 		CardVisuals.Add(Visual);
@@ -360,6 +487,21 @@ void UT10AugmentSelectWidget::BuildSelectionLayout()
 		TransitionSlot->SetHorizontalAlignment(HAlign_Fill);
 		TransitionSlot->SetVerticalAlignment(VAlign_Fill);
 		CardTransitions.Add(Transition);
+		UNativeWidgetHost* InkEffect = WidgetTree->ConstructWidget<UNativeWidgetHost>();
+		InkEffect->SetContent(SNew(SAugmentCardInkEffect)
+			.Burn_Lambda(BurnProgress)
+			.Flip_Lambda([Widget, Index]()
+			{
+				if (const UT10AugmentSelectWidget* View = Widget.Get(); View && View->CardAnimations.IsValidIndex(Index))
+				{
+					return View->CardAnimations[Index].RevealTime / 0.38f;
+				}
+				return -1.0f;
+			}));
+		InkEffect->SetVisibility(ESlateVisibility::HitTestInvisible);
+		UOverlaySlot* InkSlot = Visual->AddChildToOverlay(InkEffect);
+		InkSlot->SetHorizontalAlignment(HAlign_Fill);
+		InkSlot->SetVerticalAlignment(VAlign_Fill);
 
 		UVerticalBox* CardContent = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		UBorder* InnerFrame = WidgetTree->ConstructWidget<UBorder>();

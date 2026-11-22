@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
@@ -85,6 +85,15 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<USoundWave> DefeatSound;
+
+	UPROPERTY()
+	TObjectPtr<USoundWave> ResultMusic;
+
+	UPROPERTY()
+	TObjectPtr<USoundWave> DefeatMusic;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> ResultMusicComponent;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> StageMusicComponent;

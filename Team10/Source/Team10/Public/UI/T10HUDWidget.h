@@ -78,6 +78,7 @@ public:
 
 protected:
 	virtual void NativeConstruct() override;
+	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual void NativeDestruct() override;
 	virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
@@ -93,6 +94,18 @@ private:
 	void ToggleHUDSettings();
 
 	UFUNCTION()
+	void ToggleHUDHelp();
+
+	void BuildHUDHelp(UCanvasPanel& Canvas);
+	bool bHelpPausedGame = false;
+
+	UPROPERTY()
+	TObjectPtr<UWidget> HelpPanel;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> HelpIllustration;
+
+	UFUNCTION()
 	void SetHUDMasterVolume(float Value);
 
 	UFUNCTION()
@@ -100,6 +113,18 @@ private:
 
 	UFUNCTION()
 	void QuitFromHUDSettings();
+
+	UFUNCTION()
+	void HandleHUDBack();
+
+	UFUNCTION()
+	void CancelHUDQuit();
+
+	UFUNCTION()
+	void ConfirmHUDQuit();
+
+	UPROPERTY()
+	TObjectPtr<UWidget> HUDQuitPrompt;
 
 	bool bSettingsPausedGame = false;
 

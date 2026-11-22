@@ -1,4 +1,4 @@
-﻿#include "Controller/T10MenuPlayerController.h"
+#include "Controller/T10MenuPlayerController.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/Button.h"
 #include "GameInstance/T10GameInstance.h"
@@ -124,6 +124,10 @@ void AT10MenuPlayerController::DisplayStageWidget()
 	ClearAllWidgets();
 	StageWidgetInstance = StageWidget;
 	StageWidgetInstance->AddToViewport();
+	if (UT10GameInstance* Instance = GetGameInstance<UT10GameInstance>())
+	{
+		Instance->PlayMenuMusic(ET10MenuScreen::StageSelection);
+	}
 	SetShowMouseCursor(true);
 
 	FInputModeUIOnly InputMode;

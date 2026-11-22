@@ -69,7 +69,7 @@ private:
 	{
 		float RevealTime = 1.0f;
 		float BurnTime = -1.0f;
-		bool bDrop = false;
+		bool bReissue = false;
 	};
 
 	TArray<FCardAnimation> CardAnimations;

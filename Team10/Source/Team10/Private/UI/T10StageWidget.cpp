@@ -1,6 +1,7 @@
 #include "UI/T10StageWidget.h"
 
 #include "UI/T10UIFont.h"
+#include "InputCoreTypes.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Button.h"
 #include "Components/Border.h"
@@ -322,6 +323,19 @@ void UT10StageWidget::ConfirmStage()
 		const FStageEntry& Stage = Stages[SelectedIndex];
 		GameInstance->StartStage(Stage.StageId, Stage.LevelName);
 	}
+}
+
+FReply UT10StageWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+{
+	if (Event.GetKey() != EKeys::Escape)
+	{
+		return Super::NativeOnPreviewKeyDown(Geometry, Event);
+	}
+	if (!Event.IsRepeat())
+	{
+		ReturnToTitle();
+	}
+	return FReply::Handled();
 }
 
 void UT10StageWidget::ReturnToTitle()

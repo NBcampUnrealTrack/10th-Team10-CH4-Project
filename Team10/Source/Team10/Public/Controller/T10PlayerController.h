@@ -37,6 +37,7 @@ private:
 	void UpdateCamera(float DeltaTime);
 	void OnPauseInput();
 	void OnOptionsInput();
+	void OnEscapeInput();
 	void OnToggleSpeedInput();
 	
 	UPROPERTY(EditDefaultsOnly, Category = "T10|Input")

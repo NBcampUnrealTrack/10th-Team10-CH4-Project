@@ -19,6 +19,8 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SConstraintCanvas.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Brushes/SlateColorBrush.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SNullWidget.h"
@@ -34,7 +36,7 @@ namespace
 	constexpr float ActionHeight = 40;
 	constexpr float ActionGap = 6;
 	const FVector2D PanelSize(384, 198 + ActionHeight + ActionGap);
-	constexpr float PanelScale = 1.5f;
+	constexpr float PanelScale = 1.65f;
 	const FLinearColor Cream(FColor::FromHex(TEXT("FFF0D1")));
 
 	TSharedRef<SImage> MakePanelArtwork(UTexture2D* Texture, const FVector2D& MinUV, const FVector2D& MaxUV)
@@ -116,6 +118,9 @@ UT10HUDWidget::UT10HUDWidget(const FObjectInitializer& ObjectInitializer)
 		TEXT("/Game/Team10/UI/CodexMenu/T_CodexMageDefeat.T_CodexMageDefeat"));
 	ResultVictoryArt = Victory.Object;
 	ResultDefeatArt = Defeat.Object;
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Help(
+		TEXT("/Game/Team10/UI/HUD/T_CrayonHUDHelp.T_CrayonHUDHelp"));
+	HelpIllustration = Help.Object;
 
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Sell(
 		TEXT("/Game/Team10/UI/TowerPanel/T_DarkTowerSell.T_DarkTowerSell"));
@@ -231,6 +236,19 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 			return FReply::Handled();
 		}));
 
+	const auto TowerStatRow = [](const FText& Label, TAttribute<FText> Value)
+	{
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Text(Label).Font(T10UIFont::Make(14)).ColorAndOpacity(Cream)
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Text(MoveTemp(Value)).Font(T10UIFont::Make(15)).ColorAndOpacity(Cream)
+			];
+	};
+	static const FSlateColorBrush StatBackground(FLinearColor(FColor::FromHex(TEXT("171514"))));
 	UTexture2D* Portrait = FindTowerPortrait(Tower);
 	UPaperSpriteComponent* Sprite = Tower.GetTowerSprite();
 	const TSharedRef<SWidget> PanelContent = SNew(SVerticalBox)
@@ -244,33 +262,49 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 			+ SOverlay::Slot()
 			[
 				SNew(SConstraintCanvas)
-				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(28, 37, 140, 124))
+				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(28, 61, 140, 96))
 				[
 					MakeTowerPortrait(Portrait, Sprite ? Sprite->GetSprite() : nullptr)
 				]
-				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(31, 153, 134, 22))
+				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(31, 157, 134, 24))
 				[
 					MakeTowerValue(Tower.GetTowerDisplayName(), HAlign_Center, Tower.GetTowerGradeColor())
 				]
-				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(31, 175, 134, 17))
+				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(31, 36, 134, 25))
 				[
-					MakeTowerValue(FText::Format(LOCTEXT("TowerStar", "{0}성"), FText::AsNumber(Tower.GetTowerStar())),
+					MakeTowerValue(FText::FromString(FString::ChrN(Tower.GetTowerStar(), TEXT('★'))),
 						HAlign_Center, Tower.GetTowerGradeColor())
 				]
-				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(294, 61, 69, 41))
+				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(176, 45, 198, 145))
 				[
-					MakeTowerValue(TAttribute<FText>::CreateLambda([Target]()
-					{
-						return Target.IsValid() ? FormatTowerNumber(Target->GetEffectiveAttackDamage()) : FText::GetEmpty();
-					}), HAlign_Right)
-				]
-				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(294, 113, 69, 41))
-				[
-					MakeTowerValue(TAttribute<FText>::CreateLambda([Target]()
-					{
-						return Target.IsValid() ? FText::Format(LOCTEXT("AttacksPerSecond", "초당 {0}회"),
-							FormatTowerNumber(1.0f / Target->GetEffectiveAttackInterval())) : FText::GetEmpty();
-					}), HAlign_Right)
+					SNew(SBorder)
+					.BorderImage(&StatBackground)
+					.Padding(FMargin(12, 2))
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().FillHeight(1)
+						[
+							TowerStatRow(LOCTEXT("Attack", "공격력"), TAttribute<FText>::CreateLambda([Target]()
+							{
+								return Target.IsValid() ? FormatTowerNumber(Target->GetEffectiveAttackDamage()) : FText::GetEmpty();
+							}))
+						]
+						+ SVerticalBox::Slot().FillHeight(1)
+						[
+							TowerStatRow(LOCTEXT("Speed", "공격속도"), TAttribute<FText>::CreateLambda([Target]()
+							{
+								return Target.IsValid() ? FText::Format(LOCTEXT("AttacksPerSecond", "초당 {0}회"),
+									FormatTowerNumber(1.0f / Target->GetEffectiveAttackInterval())) : FText::GetEmpty();
+							}))
+						]
+						+ SVerticalBox::Slot().FillHeight(1)
+						[
+							TowerStatRow(LOCTEXT("Range", "사거리"), TAttribute<FText>::CreateLambda([Target]()
+							{
+								return Target.IsValid() ? FormatTowerNumber(Target->GetEffectiveAttackRadius()) : FText::GetEmpty();
+							}))
+						]
+					]
 				]
 			]
 		]

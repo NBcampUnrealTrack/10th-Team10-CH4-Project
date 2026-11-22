@@ -1,5 +1,7 @@
 #include "GameInstance/T10GameInstance.h"
 #include "AudioDevice.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundWave.h"
 #include "GameInstance/T10StageProgressSave.h"
 
 #include "Engine/Engine.h"
@@ -55,6 +57,15 @@ UT10GameInstance::UT10GameInstance()
 {
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Artwork(TEXT("/Game/Team10/UI/T_LoadingWizard.T_LoadingWizard"));
 	LoadingArtworkTexture = Artwork.Object;
+	static ConstructorHelpers::FObjectFinder<USoundWave> Menu(
+		TEXT("/Game/Team10/Audio/BGM_TitleLantern.BGM_TitleLantern"));
+	MenuTrack = Menu.Object;
+	static ConstructorHelpers::FObjectFinder<USoundWave> Settings(
+		TEXT("/Game/Team10/Audio/BGM_SettingsHearth.BGM_SettingsHearth"));
+	static ConstructorHelpers::FObjectFinder<USoundWave> StageSelection(
+		TEXT("/Game/Team10/Audio/BGM_StageAtlas.BGM_StageAtlas"));
+	SettingsTrack = Settings.Object;
+	StageSelectionTrack = StageSelection.Object;
 }
 
 void UT10GameInstance::Init()
@@ -83,6 +94,7 @@ void UT10GameInstance::Init()
 
 void UT10GameInstance::Shutdown()
 {
+	StopMenuMusic();
 	FTSTicker::RemoveTicker(TransitionTicker);
 	TransitionTicker.Reset();
 	if (AActor* Actor = ShaderWarmupActor.Get())
@@ -111,8 +123,48 @@ void UT10GameInstance::SetMasterVolume(float Value)
 	}
 }
 
+void UT10GameInstance::StopMenuMusic()
+{
+	if (IsValid(MenuMusic))
+	{
+		MenuMusic->Stop();
+	}
+	MenuMusic = nullptr;
+}
+
+void UT10GameInstance::PlayMenuMusic(ET10MenuScreen Screen)
+{
+	USoundWave* Track = MenuTrack;
+	if (Screen == ET10MenuScreen::Settings)
+	{
+		Track = SettingsTrack;
+	}
+	else if (Screen == ET10MenuScreen::StageSelection)
+	{
+		Track = StageSelectionTrack;
+	}
+	if (!Track || (IsValid(MenuMusic) && MenuMusic->Sound == Track && MenuMusic->IsPlaying()))
+	{
+		return;
+	}
+
+	UAudioComponent* Next = UGameplayStatics::CreateSound2D(this, Track);
+	if (!Next)
+	{
+		return;
+	}
+	StopMenuMusic();
+	Track->bLooping = true;
+	MenuMusic = Next;
+	MenuMusic->bIsUISound = true;
+	SetMasterVolume(MasterVolume);
+	MenuMusic->FadeIn(0.45f, 0.40f);
+	UE_LOG(LogTemp, Log, TEXT("Menu music: %s"), *GetNameSafe(Track));
+}
+
 void UT10GameInstance::RevealMenu()
 {
+	PlayMenuMusic(ET10MenuScreen::Title);
 	if (ScreenTransition == EScreenTransition::Idle && AddTransitionOverlay(1.0f))
 	{
 		SetTransitionPhase(EScreenTransition::FadeFromBlack);
@@ -357,6 +409,7 @@ void UT10GameInstance::StartStage(FName StageId, FName LevelName)
 		return;
 	}
 
+	StopMenuMusic();
 	SelectedStageId = StageId;
 	SelectedLevelName = LevelName;
 	if (AddTransitionOverlay(0.0f))

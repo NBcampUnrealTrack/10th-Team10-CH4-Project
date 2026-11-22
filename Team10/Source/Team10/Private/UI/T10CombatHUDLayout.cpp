@@ -1,5 +1,7 @@
 #include "UI/T10HUDWidget.h"
 #include "UI/T10UIFont.h"
+#include "UI/T10QuitPrompt.h"
+#include "InputCoreTypes.h"
 
 #include "Augment/T10AugmentSubsystem.h"
 #include "Blueprint/WidgetTree.h"
@@ -51,7 +53,6 @@ namespace
 	const FLinearColor PanelColor(FColor::FromHex(TEXT("1B1A18")));
 	const FLinearColor PanelEdge(FColor::FromHex(TEXT("B68E55")));
 	const FLinearColor DividerColor(FColor::FromHex(TEXT("5D442B")));
-	const FLinearColor ManaBlue(FColor::FromHex(TEXT("35BBF4")));
 	constexpr double TopHUDScale = 0.70;
 	constexpr double StatusRailScale = TopHUDScale * 1.30;
 	constexpr double SummonHUDScale = 0.80;
@@ -112,6 +113,51 @@ namespace
 	private:
 		EStatPlateSide Side = EStatPlateSide::Center;
 	};
+
+	class SHUDManaDrop final : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SHUDManaDrop) {}
+		SLATE_END_ARGS()
+		void Construct(const FArguments&) {}
+		FVector2D ComputeDesiredSize(float) const override { return FVector2D(29, 30); }
+
+		int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
+			FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool) const override
+		{
+			const FVector2f Center = FVector2f(Geometry.GetLocalSize()) * 0.5f;
+			const FVector2f Rim[] = {{0,-13}, {8,-3}, {10,4}, {5,11}, {-5,11}, {-10,4}, {-8,-3}};
+			const FColor Colors[] = {FColor(159,238,255), FColor(59,193,241), FColor(24,122,200),
+				FColor(45,154,224), FColor(36,149,217), FColor(47,175,231), FColor(130,222,250)};
+			TArray<FSlateVertex> Verts;
+			const auto Transform = Geometry.GetAccumulatedRenderTransform();
+			Verts.Add(FSlateVertex::Make(Transform, Center, FVector2f::ZeroVector, FColor(64,185,246)));
+			for (int32 Index = 0; Index < UE_ARRAY_COUNT(Rim); ++Index)
+			{
+				Verts.Add(FSlateVertex::Make(Transform, Center + Rim[Index], FVector2f::ZeroVector, Colors[Index]));
+			}
+			TArray<SlateIndex> Triangles;
+			for (int32 Index = 1; Index <= UE_ARRAY_COUNT(Rim); ++Index)
+			{
+				Triangles.Append({0, static_cast<SlateIndex>(Index), static_cast<SlateIndex>(Index % UE_ARRAY_COUNT(Rim) + 1)});
+			}
+			const FSlateBrush* White = FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
+			const FSlateResourceHandle Resource = FSlateApplication::Get().GetRenderer()->GetResourceHandle(*White);
+			FSlateDrawElement::MakeCustomVerts(Elements, Layer, Resource, Verts, Triangles, nullptr, 0, 0);
+			FSlateDrawElement::MakeLines(Elements, Layer + 1, Geometry.ToPaintGeometry(),
+				TArray<FVector2f>{Center + FVector2f(-6,2), Center + FVector2f(-5,-2), Center + FVector2f(-2,-6)},
+				ESlateDrawEffect::None, FLinearColor(0.72f, 0.95f, 1.0f), true, 2.0f);
+			return Layer + 1;
+		}
+	};
+
+	UWidget* MakeHUDManaDrop(UWidgetTree& Tree)
+	{
+		UNativeWidgetHost* Icon = Tree.ConstructWidget<UNativeWidgetHost>();
+		Icon->SetContent(SNew(SHUDManaDrop));
+		Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
+		return Icon;
+	}
 
 	class SHUDGearIcon final : public SLeafWidget
 	{
@@ -315,7 +361,7 @@ void UT10HUDWidget::BuildCombatLayout()
 	AddStatPlate(Tree, *StatsBoard, RoundRow, FVector2D(342, 5), FVector2D(356, 86), 2);
 
 	UHorizontalBox* ManaHeading = Tree.ConstructWidget<UHorizontalBox>();
-	AddCell(*ManaHeading, MakeLabel(Tree, LOCTEXT("ManaGem", "◆"), 26, ManaBlue));
+	AddCell(*ManaHeading, MakeHUDManaDrop(Tree));
 	AddCell(*ManaHeading, MakeLabel(Tree, LOCTEXT("Mana", "마나"), TopTextSize(24)), IconGap);
 	ManaLabel = MakeLabel(Tree, FText::GetEmpty(), TopTextSize(28), TextColor, TEXT("HUD_ManaValue"));
 	AddCell(*ManaHeading, ManaLabel, ValueGap);
@@ -364,7 +410,14 @@ void UT10HUDWidget::BuildCombatLayout()
 	SettingsButton->SetToolTipText(LOCTEXT("SettingsTip", "게임 메뉴"));
 	SettingsButton->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::ToggleHUDSettings);
 	AddCell(*Controls, Sized(Tree, SettingsButton, 72, 70), 8);
+	UButton* HelpButton = Tree.ConstructWidget<UButton>();
+	StyleButton(*HelpButton, PanelColor, PanelEdge);
+	HelpButton->SetContent(MakeLabel(Tree, LOCTEXT("HelpIcon", "?"), 33));
+	HelpButton->SetToolTipText(LOCTEXT("HelpTip", "게임 도움말"));
+	HelpButton->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::ToggleHUDHelp);
+	AddCell(*Controls, Sized(Tree, HelpButton, 72, 70), 8);
 	Dock(*Canvas, Controls, FVector2D(1, 0), FVector2D(-23, 13), TopHUDScale);
+	BuildHUDHelp(*Canvas);
 
 	Retry->RemoveFromParent();
 	StyleButton(*Retry, PanelColor, PanelEdge);
@@ -415,6 +468,10 @@ void UT10HUDWidget::BuildCombatLayout()
 	SettingsSlot->SetAnchors(FAnchors(0, 0, 1, 1));
 	SettingsSlot->SetOffsets(FMargin(0));
 	SettingsSlot->SetZOrder(40);
+	const FT10QuitPrompt ExitPrompt = BuildT10QuitPrompt(Tree, *Canvas);
+	HUDQuitPrompt = ExitPrompt.Panel;
+	ExitPrompt.Cancel->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::CancelHUDQuit);
+	ExitPrompt.Confirm->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::ConfirmHUDQuit);
 	SettingsPanel->SetVisibility(ESlateVisibility::Collapsed);
 
 	UHorizontalBox* BottomRow = Tree.ConstructWidget<UHorizontalBox>();
@@ -429,7 +486,7 @@ void UT10HUDWidget::BuildCombatLayout()
 	UVerticalBox* CaptionText = Tree.ConstructWidget<UVerticalBox>();
 	CaptionText->AddChildToVerticalBox(MakeLabel(Tree, LOCTEXT("Summon", "소환"), 34));
 	UHorizontalBox* CostRow = Tree.ConstructWidget<UHorizontalBox>();
-	AddCell(*CostRow, MakeLabel(Tree, LOCTEXT("ManaGem", "◆"), 26, ManaBlue));
+	AddCell(*CostRow, MakeHUDManaDrop(Tree));
 	AddCell(*CostRow, MakeLabel(Tree, FText::AsNumber(ATowerSummoner::SummonManaCost), 30), 9);
 	CaptionText->AddChildToVerticalBox(CostRow)->SetHorizontalAlignment(HAlign_Center);
 	AddCell(*SummonCaption, CaptionText);
@@ -494,6 +551,7 @@ void UT10HUDWidget::ToggleHUDSettings()
 		Mode->RequestTogglePause();
 	}
 	SettingsPanel->SetVisibility(ESlateVisibility::Visible);
+	SetKeyboardFocus();
 }
 
 void UT10HUDWidget::SetHUDMasterVolume(float Value)
@@ -514,7 +572,61 @@ void UT10HUDWidget::ReturnFromHUDSettings()
 
 void UT10HUDWidget::QuitFromHUDSettings()
 {
-	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
+	if (HUDQuitPrompt)
+	{
+		HUDQuitPrompt->SetVisibility(ESlateVisibility::Visible);
+		SetKeyboardFocus();
+	}
+}
+
+void UT10HUDWidget::CancelHUDQuit()
+{
+	if (HUDQuitPrompt)
+	{
+		HUDQuitPrompt->SetVisibility(ESlateVisibility::Collapsed);
+		SetKeyboardFocus();
+	}
+}
+
+void UT10HUDWidget::ConfirmHUDQuit()
+{
+	if (HUDQuitPrompt && HUDQuitPrompt->IsVisible())
+	{
+		UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
+	}
+}
+
+FReply UT10HUDWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+{
+	if (Event.GetKey() != EKeys::Escape)
+	{
+		return Super::NativeOnPreviewKeyDown(Geometry, Event);
+	}
+	if (!Event.IsRepeat())
+	{
+		HandleHUDBack();
+	}
+	return FReply::Handled();
+}
+
+void UT10HUDWidget::HandleHUDBack()
+{
+	if (HUDQuitPrompt && HUDQuitPrompt->IsVisible())
+	{
+		CancelHUDQuit();
+	}
+	else if (ResultPanel && ResultPanel->IsVisible())
+	{
+		HandleResultMainMenu();
+	}
+	else if (HelpPanel && HelpPanel->IsVisible())
+	{
+		ToggleHUDHelp();
+	}
+	else
+	{
+		ToggleHUDSettings();
+	}
 }
 
 void UT10HUDWidget::BuildStatusRail(UCanvasPanel& Canvas)
@@ -874,14 +986,10 @@ void UT10HUDWidget::HandleResultMainMenu()
 
 void UT10HUDWidget::HandleResultQuit()
 {
-	const TWeakObjectPtr<UT10HUDWidget> HUD(this);
-	FadeResultToBlack([HUD]()
+	if (ResultPanel && ResultPanel->IsVisible() && !bResultLeaving)
 	{
-		if (UT10HUDWidget* Widget = HUD.Get())
-		{
-			UKismetSystemLibrary::QuitGame(Widget, Widget->GetOwningPlayer(), EQuitPreference::Quit, false);
-		}
-	});
+		QuitFromHUDSettings();
+	}
 }
 
 #undef LOCTEXT_NAMESPACE
