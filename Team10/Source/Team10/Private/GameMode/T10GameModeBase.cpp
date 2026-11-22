@@ -190,9 +190,9 @@ AT10GameModeBase::AT10GameModeBase()
 	NightFireflyEffect = FireflyEffect.Object;
 
 	static ConstructorHelpers::FObjectFinder<USoundWave> Battle(
-		TEXT("/Game/Team10/Audio/BGM_StageBattle.BGM_StageBattle"));
+		TEXT("/Game/Team10/Audio/BGM_PixelBossEntrance.BGM_PixelBossEntrance"));
 	static ConstructorHelpers::FObjectFinder<USoundWave> MidBoss(
-		TEXT("/Game/Team10/Audio/BGM_MidBoss.BGM_MidBoss"));
+		TEXT("/Game/Team10/Audio/BGM_PixelDefense.BGM_PixelDefense"));
 	static ConstructorHelpers::FObjectFinder<USoundWave> Clear(
 		TEXT("/Game/Team10/Audio/SFX_StageClear.SFX_StageClear"));
 	static ConstructorHelpers::FObjectFinder<USoundWave> Defeat(
@@ -201,12 +201,6 @@ AT10GameModeBase::AT10GameModeBase()
 	MidBossMusic = MidBoss.Object;
 	ClearSound = Clear.Object;
 	DefeatSound = Defeat.Object;
-	static ConstructorHelpers::FObjectFinder<USoundWave> Results(
-		TEXT("/Game/Team10/Audio/BGM_ClearFestival.BGM_ClearFestival"));
-	ResultMusic = Results.Object;
-	static ConstructorHelpers::FObjectFinder<USoundWave> DefeatTrack(
-		TEXT("/Game/Team10/Audio/BGM_OverOnward.BGM_OverOnward"));
-	DefeatMusic = DefeatTrack.Object;
 }
 
 void AT10GameModeBase::BeginPlay()
@@ -351,10 +345,17 @@ void AT10GameModeBase::FadeOutResultMusic(float Duration)
 	}
 }
 
-void AT10GameModeBase::PlayStageResult(USoundWave* Sound)
+void AT10GameModeBase::FadeOutMusicForTravel(float Duration)
+{
+	StopStageMusic(Duration);
+	FadeOutResultMusic(Duration);
+}
+
+void AT10GameModeBase::PlayStageResult(bool bVictory)
 {
 	StopStageMusic(0.4f);
-	USoundWave* Track = Sound == DefeatSound ? DefeatMusic.Get() : ResultMusic.Get();
+	const UT10GameInstance* Instance = GetGameInstance<UT10GameInstance>();
+	USoundWave* Track = Instance ? Instance->GetMenuTrack() : nullptr;
 	if (Track)
 	{
 		Track->bLooping = true;
@@ -362,10 +363,12 @@ void AT10GameModeBase::PlayStageResult(USoundWave* Sound)
 		if (ResultMusicComponent)
 		{
 			ResultMusicComponent->bIsUISound = true;
-			ResultMusicComponent->FadeIn(1.25f, 0.32f);
+			ResultMusicComponent->SetPitchMultiplier(bVictory ? 1.0f : 0.8f);
+			ResultMusicComponent->FadeIn(bVictory ? 0.9f : 1.6f, 0.32f);
 			UE_LOG(LogTemp, Log, TEXT("Result music: %s"), *GetNameSafe(Track));
 		}
 	}
+	USoundWave* Sound = bVictory ? ClearSound.Get() : DefeatSound.Get();
 	if (UAudioComponent* Result = UGameplayStatics::CreateSound2D(this, Sound, 0.55f))
 	{
 		Result->bIsUISound = true;
@@ -679,7 +682,7 @@ void AT10GameModeBase::HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase 
 
 	if (IsGameResultPhase(NewPhase))
 	{
-		PlayStageResult(NewPhase == ET10GamePhase::Victory ? ClearSound : DefeatSound);
+		PlayStageResult(NewPhase == ET10GamePhase::Victory);
 		UWorld* World = GetWorld();
 		if (APlayerController* Player = World->GetFirstPlayerController())
 		{

@@ -51,6 +51,7 @@ public:
 	void NotifyWaveEnemiesScheduled(int64 Count);
 	void UpdateWaveMusic(bool bContainsBoss);
 	void FadeOutResultMusic(float Duration);
+	void FadeOutMusicForTravel(float Duration);
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Enemy")
 	void NotifySpawnFinished();
@@ -73,7 +74,7 @@ private:
 	void StartStagePhase();
 	void PlayStageMusic(USoundWave* Track);
 	void StopStageMusic(float FadeSeconds = 0.0f);
-	void PlayStageResult(USoundWave* Sound);
+	void PlayStageResult(bool bVictory);
 
 	UPROPERTY()
 	TObjectPtr<USoundWave> BattleMusic;
@@ -86,12 +87,6 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<USoundWave> DefeatSound;
-
-	UPROPERTY()
-	TObjectPtr<USoundWave> ResultMusic;
-
-	UPROPERTY()
-	TObjectPtr<USoundWave> DefeatMusic;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> ResultMusicComponent;

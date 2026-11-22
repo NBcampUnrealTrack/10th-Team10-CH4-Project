@@ -23,6 +23,7 @@ public:
 	virtual void Init() override;
 	virtual void Shutdown() override;
 
+	USoundWave* GetMenuTrack() const { return MenuTrack.Get(); }
 	float GetMasterVolume() const { return MasterVolume; }
 	void SetMasterVolume(float Value);
 	void RevealMenu();

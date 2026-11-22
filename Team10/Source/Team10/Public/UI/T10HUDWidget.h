@@ -82,6 +82,9 @@ protected:
 	virtual void NativeDestruct() override;
 	virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry,
+		const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements,
+		int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override;
 	virtual FReply NativeOnMouseMove(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply NativeOnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual void NativeOnMouseCaptureLost(const FCaptureLostEvent& Event) override;
@@ -165,6 +168,9 @@ private:
 	void BuildStatusRail(UCanvasPanel& Canvas);
 	void RefreshOwnedAugments();
 	void SetPendingTowerIndicator(bool bOccupied);
+	int32 PaintTowerRange(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 LayerId) const;
+	TWeakObjectPtr<ATowerBase> RangePreviewTower;
+	bool SetTowerPortrait(UImage& Image, const ATowerBase& Tower) const;
 	UTexture2D* FindTowerPortrait(const ATowerBase& Tower) const;
 	bool ShowPendingTower(ATowerBase& Tower);
 	void ShowTowerInfo(ATowerBase& Tower);
@@ -248,6 +254,10 @@ private:
 
 	TWeakObjectPtr<ATowerBase> PendingTower;
 	TWeakObjectPtr<ATowerBase> DraggedTower;
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> DragTowerPortrait;
+
+	FVector2D DragScreenPosition = FVector2D::ZeroVector;
 	FVector2D PressPosition = FVector2D::ZeroVector;
 	bool bHoldingTower = false;
 	bool bDraggingTower = false;

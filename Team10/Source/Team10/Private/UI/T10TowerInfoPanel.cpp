@@ -38,7 +38,7 @@ namespace
 	constexpr float ActionHeight = 40;
 	constexpr float ActionGap = 6;
 	const FVector2D PanelSize(384, 198 + ActionHeight + ActionGap);
-	constexpr float PanelScale = 1.65f;
+	constexpr float PanelScale = 1.36f;
 	const FLinearColor Cream(FColor::FromHex(TEXT("FFF0D1")));
 
 	enum class ETowerStatIcon : uint8 { Damage, Speed, Range };
@@ -336,11 +336,11 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 					MakeTowerValue(FText::FromString(FString::ChrN(Tower.GetTowerStar(), TEXT('★'))),
 						HAlign_Center, Tower.GetTowerGradeColor())
 				]
-				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(176, 45, 198, 145))
+				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(176, 38, 198, 152))
 				[
 					SNew(SBorder)
 					.BorderImage(&StatBackground)
-					.Padding(FMargin(12, 2))
+					.Padding(FMargin(12, 9, 12, 2))
 					[
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().FillHeight(1)
@@ -388,11 +388,18 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 				PanelContent
 			]
 		]);
+	RangePreviewTower = &Tower;
+	InvalidateLayoutAndVolatility();
 	TowerInfoHost->SetVisibility(ESlateVisibility::Visible);
 }
 
 void UT10HUDWidget::HideTowerInfo()
 {
+	if (RangePreviewTower.IsValid())
+	{
+		InvalidateLayoutAndVolatility();
+	}
+	RangePreviewTower.Reset();
 	if (TowerInfoHost)
 	{
 		TowerInfoHost->SetVisibility(ESlateVisibility::Collapsed);

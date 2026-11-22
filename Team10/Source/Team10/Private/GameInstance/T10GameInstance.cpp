@@ -60,7 +60,7 @@ UT10GameInstance::UT10GameInstance()
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Artwork(TEXT("/Game/Team10/UI/T_LoadingWizard.T_LoadingWizard"));
 	LoadingArtworkTexture = Artwork.Object;
 	static ConstructorHelpers::FObjectFinder<USoundWave> Menu(
-		TEXT("/Game/Team10/Audio/BGM_AtlasOverture.BGM_AtlasOverture"));
+		TEXT("/Game/Team10/Audio/BGM_LevelUp.BGM_LevelUp"));
 	MenuTrack = Menu.Object;
 }
 
@@ -435,6 +435,10 @@ void UT10GameInstance::StartStage(FName StageId, FName LevelName)
 	if (AddTransitionOverlay(0.0f))
 	{
 		StopMenuMusic(StageEntryMusicFadeDuration);
+		if (AT10GameModeBase* Mode = GetWorld()->GetAuthGameMode<AT10GameModeBase>())
+		{
+			Mode->FadeOutMusicForTravel(StageEntryMusicFadeDuration);
+		}
 		PendingLevel = LevelName;
 		SetTransitionPhase(EScreenTransition::FadeToBlack);
 	}
@@ -459,7 +463,19 @@ void UT10GameInstance::ReturnToMainMenu()
 		return;
 	}
 
-	UGameplayStatics::OpenLevel(this, MainMenuLevelName);
+	if (ScreenTransition != EScreenTransition::Idle)
+	{
+		return;
+	}
+
+	if (AT10GameModeBase* Mode = GetWorld()->GetAuthGameMode<AT10GameModeBase>())
+	{
+		Mode->FadeOutMusicForTravel(FadeDuration);
+	}
+	FadeBetweenMenus([this]()
+	{
+		UGameplayStatics::OpenLevel(this, MainMenuLevelName);
+	});
 }
 
 void UT10GameInstance::MarkStageCleared(FName StageId)

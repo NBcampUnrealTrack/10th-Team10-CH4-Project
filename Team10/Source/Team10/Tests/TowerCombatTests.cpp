@@ -711,6 +711,10 @@ bool FSlimeSandWallTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("A charged castle holds its wall until an enemy appears"), static_cast<bool>(TActorIterator<ATowerSandWall>(World)));
     AEnemy* Incoming = World->SpawnActor<AEnemy>(FVector(800, 0, 0), FRotator::ZeroRotator);
     Incoming->SetPath(Path, 800.0f);
+    AEnemy* Farther = World->SpawnActor<AEnemy>(FVector(1100, 0, 0), FRotator::ZeroRotator);
+    Farther->SetPath(Path, 1100.0f);
+    AEnemy* OutOfRange = World->SpawnActor<AEnemy>(FVector(1550, 0, 0), FRotator::ZeroRotator);
+    OutOfRange->SetPath(Path, 1550.0f);
     Low->Tick(0.1f);
     High->Tick(0.1f);
     int32 WallCount = 0;
@@ -719,6 +723,11 @@ bool FSlimeSandWallTest::RunTest(const FString& Parameters)
         ++WallCount;
         TestTrue(TEXT("The higher tier builds the shared wall"), It->GetOwner() == High);
         TestEqual(TEXT("The shared wall combines both durations"), It->GetLifeSpan(), 13.0f);
+        const FVector WallLocation = It->GetActorLocation();
+        TestTrue(TEXT("The wall is in front of the farthest reachable enemy"),
+            WallLocation.X > Farther->GetActorLocation().X && WallLocation.X < OutOfRange->GetActorLocation().X);
+        TestTrue(TEXT("The wall stays inside the builder's effective range"),
+            FVector::DistSquaredXY(WallLocation, High->GetActorLocation()) <= FMath::Square(High->GetEffectiveAttackRadius()));
     }
     TestEqual(TEXT("Facing castles produce one wall"), WallCount, 1);
     return true;

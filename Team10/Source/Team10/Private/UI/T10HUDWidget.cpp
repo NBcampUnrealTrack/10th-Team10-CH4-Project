@@ -32,6 +32,8 @@
 #include "InputCoreTypes.h"
 #include "PaperSprite.h"
 #include "PaperSpriteComponent.h"
+#include "Rendering/DrawElements.h"
+#include "Rendering/SlateRenderer.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
@@ -273,25 +275,29 @@ void UT10HUDWidget::HandleSummonClicked()
 	}
 }
 
-bool UT10HUDWidget::ShowPendingTower(ATowerBase& Tower)
+bool UT10HUDWidget::SetTowerPortrait(UImage& Image, const ATowerBase& Tower) const
 {
-	if (!TowerIcon)
+	if (UTexture2D* Portrait = FindTowerPortrait(Tower))
+	{
+		Image.SetBrushFromTexture(Portrait, true);
+		return true;
+	}
+
+	UPaperSpriteComponent* SpriteComponent = Tower.GetTowerSprite();
+	UPaperSprite* Sprite = SpriteComponent ? SpriteComponent->GetSprite() : nullptr;
+	if (!Sprite)
 	{
 		return false;
 	}
-	if (UTexture2D* Portrait = FindTowerPortrait(Tower))
+	Image.SetBrushFromAtlasInterface(TScriptInterface<ISlateTextureAtlasInterface>(Sprite), true);
+	return true;
+}
+
+bool UT10HUDWidget::ShowPendingTower(ATowerBase& Tower)
+{
+	if (!TowerIcon || !SetTowerPortrait(*TowerIcon, Tower))
 	{
-		TowerIcon->SetBrushFromTexture(Portrait, true);
-	}
-	else
-	{
-		UPaperSpriteComponent* SpriteComponent = Tower.GetTowerSprite();
-		UPaperSprite* Sprite = SpriteComponent ? SpriteComponent->GetSprite() : nullptr;
-		if (!Sprite)
-		{
-			return false;
-		}
-		TowerIcon->SetBrushFromAtlasInterface(TScriptInterface<ISlateTextureAtlasInterface>(Sprite), true);
+		return false;
 	}
 
 	SetPendingTowerIndicator(true);
@@ -358,6 +364,95 @@ FReply UT10HUDWidget::BeginTowerDrag(ATowerBase& Tower, const FVector2D& ScreenP
 	return FReply::Handled().CaptureMouse(Widget.ToSharedRef());
 }
 
+int32 UT10HUDWidget::PaintTowerRange(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 LayerId) const
+{
+	const ATowerBase* Tower = RangePreviewTower.Get();
+	APlayerController* Controller = GetOwningPlayer();
+	if (!Tower || !Controller)
+	{
+		return LayerId;
+	}
+
+	constexpr int32 Segments = 80;
+	const FVector Center = Tower->GetActorLocation() -
+		FVector(0.0, 0.0, Tower->GetPlacementHeightOffset());
+	const double Radius = Tower->GetEffectiveAttackRadius();
+	const auto Project = [&](const FVector& WorldPoint, FVector2f& Point)
+	{
+		FVector2D Pixel;
+		if (!Controller->ProjectWorldLocationToScreen(WorldPoint, Pixel))
+		{
+			return false;
+		}
+		FVector2D Local;
+		USlateBlueprintLibrary::ScreenToWidgetLocal(Controller, Geometry, Pixel, Local);
+		Point = FVector2f(Local);
+		return true;
+	};
+
+	FVector2f Origin;
+	if (!Project(Center, Origin))
+	{
+		return LayerId;
+	}
+
+	TArray<FVector2f> Outline;
+	TArray<FSlateVertex> Vertices;
+	TArray<SlateIndex> Indices;
+	Outline.Reserve(Segments + 1);
+	Vertices.Reserve(Segments + 1);
+	Indices.Reserve(Segments * 3);
+	const FColor FillColor(243, 190, 92, 46);
+	const FSlateRenderTransform& Transform = Geometry.GetAccumulatedRenderTransform();
+	Vertices.Add(FSlateVertex::Make(Transform, Origin, FVector2f(0.5f, 0.5f), FillColor));
+	for (int32 Index = 0; Index < Segments; ++Index)
+	{
+		const double Angle = 2.0 * UE_DOUBLE_PI * Index / Segments;
+		const FVector Point = Center + FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 0.0);
+		FVector2f ScreenPoint;
+		if (!Project(Point, ScreenPoint))
+		{
+			return LayerId;
+		}
+		Outline.Add(ScreenPoint);
+		Vertices.Add(FSlateVertex::Make(Transform, ScreenPoint, FVector2f(0.5f, 0.5f), FillColor));
+		Indices.Add(0);
+		Indices.Add(static_cast<SlateIndex>(Index + 1));
+		Indices.Add(static_cast<SlateIndex>((Index + 1) % Segments + 1));
+	}
+
+	Outline.Add(Outline[0]);
+	const FSlateResourceHandle Handle = FSlateApplication::Get().GetRenderer()->GetResourceHandle(
+		*FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")));
+	FSlateDrawElement::MakeCustomVerts(Elements, LayerId, Handle, Vertices, Indices, nullptr, 0, 0);
+	FSlateDrawElement::MakeLines(Elements, LayerId + 1, Geometry.ToPaintGeometry(), MoveTemp(Outline),
+		ESlateDrawEffect::None, FLinearColor(0.98f, 0.72f, 0.29f, 0.85f), true, 2.0f);
+	return LayerId + 2;
+}
+
+int32 UT10HUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry,
+	const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements,
+	int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
+{
+	const int32 LastLayer = Super::NativePaint(Args, AllottedGeometry, MyCullingRect,
+		OutDrawElements, PaintTowerRange(AllottedGeometry, OutDrawElements, LayerId), InWidgetStyle, bParentEnabled);
+	if (!bDraggingTower || !DragTowerPortrait || !DraggedTower.IsValid())
+	{
+		return LastLayer;
+	}
+
+	const FSlateBrush& Brush = DragTowerPortrait->GetBrush();
+	const FVector2D ImageSize = Brush.GetImageSize();
+	const double Scale = 104.0 / FMath::Max(1.0, FMath::Max(ImageSize.X, ImageSize.Y));
+	const FVector2D Size = ImageSize * Scale;
+	const FVector2D Position = AllottedGeometry.AbsoluteToLocal(DragScreenPosition) -
+		FVector2D(Size.X * 0.5, Size.Y + 8.0);
+	FSlateDrawElement::MakeBox(OutDrawElements, LastLayer + 1,
+		AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(Position)),
+		&Brush, ESlateDrawEffect::None, FLinearColor(1.0f, 1.0f, 1.0f, 0.65f));
+	return LastLayer + 1;
+}
+
 FReply UT10HUDWidget::NativeOnMouseMove(const FGeometry& Geometry, const FPointerEvent& Event)
 {
 	if (!bHoldingTower)
@@ -374,7 +469,17 @@ FReply UT10HUDWidget::NativeOnMouseMove(const FGeometry& Geometry, const FPointe
 	const FVector2D ScreenPosition = Event.GetScreenSpacePosition();
 	if (bDraggingTower || FVector2D::DistSquared(ScreenPosition, PressPosition) >= FMath::Square(DragThreshold))
 	{
+		if (!bDraggingTower)
+		{
+			DragTowerPortrait = NewObject<UImage>(this);
+			if (!SetTowerPortrait(*DragTowerPortrait, *DraggedTower.Get()))
+			{
+				DragTowerPortrait = nullptr;
+			}
+		}
 		bDraggingTower = true;
+		DragScreenPosition = ScreenPosition;
+		InvalidateLayoutAndVolatility();
 		UpdateTowerDrag(ScreenPosition, false);
 	}
 	return FReply::Handled();
@@ -427,6 +532,11 @@ void UT10HUDWidget::CancelPlacementDrag()
 {
 	bHoldingTower = false;
 	bDraggingTower = false;
+	if (DragTowerPortrait)
+	{
+		DragTowerPortrait = nullptr;
+		InvalidateLayoutAndVolatility();
+	}
 	if (IsValid(RelocationPreview))
 	{
 		RelocationPreview->DestroyComponent();

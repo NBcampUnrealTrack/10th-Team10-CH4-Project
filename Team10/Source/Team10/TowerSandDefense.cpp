@@ -41,16 +41,10 @@ void ATowerBase::UpdateSandDefense(float DeltaSeconds)
     {
         return;
     }
-    const TArray<AEnemy*> Enemies = GetEnemiesInRange();
-    if (Enemies.IsEmpty())
-    {
-        return;
-    }
-
     constexpr float FacingDistance = 200.0f;
     float Distance = 0.0f;
     AEnemyPath* Path = FindSandWallSite(Distance);
-    if (!Path || !Enemies.ContainsByPredicate([Path](const AEnemy* Enemy) { return Enemy->GetPath() == Path; }))
+    if (!Path)
     {
         return;
     }
@@ -162,29 +156,40 @@ void ATowerBase::UpdateSandChargeGauge(float DeltaSeconds)
 
 AEnemyPath* ATowerBase::FindSandWallSite(float& OutDistance) const
 {
-    constexpr float MaxReach = 600.0f;
+    constexpr float PreferredLead = 125.0f;
+    constexpr float MinimumLead = 75.0f;
+    constexpr float LeadStep = 10.0f;
     const FVector TowerLocation = GetActorLocation();
-    AEnemyPath* NearestPath = nullptr;
-    double BestDistanceSquared = FMath::Square(MaxReach);
-    for (TActorIterator<AEnemyPath> It(GetWorld()); It; ++It)
+    const double RangeSquared = FMath::Square(GetEffectiveAttackRadius());
+    double BestEnemyDistance = -1.0;
+    AEnemyPath* BestPath = nullptr;
+
+    for (const AEnemy* Enemy : GetEnemiesInRange())
     {
-        const USplineComponent* Spline = It->Spline;
-        if (!Spline || Spline->GetSplineLength() <= 200.0f)
+        AEnemyPath* Path = Enemy->GetPath();
+        const USplineComponent* Spline = Path ? Path->Spline.Get() : nullptr;
+        const double EnemyDistance = FVector::DistSquaredXY(TowerLocation, Enemy->GetActorLocation());
+        if (!Spline || EnemyDistance <= BestEnemyDistance)
         {
             continue;
         }
-        const float Along = FMath::Clamp(Spline->GetDistanceAlongSplineAtLocation(
-            TowerLocation, ESplineCoordinateSpace::World), 100.0f, Spline->GetSplineLength() - 100.0f);
-        const FVector Candidate = Spline->GetLocationAtDistanceAlongSpline(Along, ESplineCoordinateSpace::World);
-        const double DistanceSquared = FVector::DistSquared(TowerLocation, Candidate);
-        if (DistanceSquared < BestDistanceSquared)
+
+        const float EnemyAlong = Enemy->GetPathDistance();
+        const float MaxLead = FMath::Min(PreferredLead, Spline->GetSplineLength() - EnemyAlong - 1.0f);
+        for (float Lead = MaxLead; Lead >= MinimumLead; Lead -= LeadStep)
         {
-            NearestPath = *It;
-            OutDistance = Along;
-            BestDistanceSquared = DistanceSquared;
+            const float Along = EnemyAlong + Lead;
+            const FVector Candidate = Spline->GetLocationAtDistanceAlongSpline(Along, ESplineCoordinateSpace::World);
+            if (FVector::DistSquaredXY(TowerLocation, Candidate) <= RangeSquared)
+            {
+                BestPath = Path;
+                BestEnemyDistance = EnemyDistance;
+                OutDistance = Along;
+                break;
+            }
         }
     }
-    return NearestPath;
+    return BestPath;
 }
 
 ATowerSandWall* ATowerBase::SpawnSandWall(AEnemyPath& Path, float Distance, float BonusLifetime)
