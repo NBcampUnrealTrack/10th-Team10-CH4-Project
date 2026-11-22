@@ -68,7 +68,7 @@ private:
 	struct FCardAnimation
 	{
 		float RevealTime = 1.0f;
-		float BurnTime = -1.0f;
+		float RefreshFadeTime = -1.0f;
 		bool bReissue = false;
 	};
 

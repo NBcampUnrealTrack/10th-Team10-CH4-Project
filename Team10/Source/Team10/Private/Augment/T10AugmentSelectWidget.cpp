@@ -13,8 +13,6 @@
 #include "Components/Overlay.h"
 #include "Components/NativeWidgetHost.h"
 #include "Rendering/DrawElements.h"
-#include "Layout/Clipping.h"
-#include "Widgets/SCompoundWidget.h"
 #include "Widgets/SLeafWidget.h"
 #include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
@@ -24,63 +22,21 @@
 
 namespace
 {
+	constexpr float InitialCardRevealSeconds = 0.38f;
+	constexpr float RefreshTextFadeOutSeconds = 0.58f;
+	constexpr float RefreshTextFadeInSeconds = 0.72f;
+
 	const FLinearColor AugmentGold(FColor::FromHex(TEXT("DDB46A")));
 	const FLinearColor AugmentIvory(FColor::FromHex(TEXT("F1E1C3")));
 	const FLinearColor CardBlack(FColor::FromHex(TEXT("11100E")));
 	const FLinearColor InnerGold(FColor::FromHex(TEXT("795A31")));
-	class SAugmentCardPaper final : public SCompoundWidget
-	{
-	public:
-		SLATE_BEGIN_ARGS(SAugmentCardPaper) {}
-			SLATE_DEFAULT_SLOT(FArguments, Content)
-			SLATE_ATTRIBUTE(float, Burn)
-			SLATE_ATTRIBUTE(float, Issue)
-		SLATE_END_ARGS()
-
-		void Construct(const FArguments& Args)
-		{
-			Burn = Args._Burn;
-			Issue = Args._Issue;
-			ChildSlot[Args._Content.Widget];
-		}
-
-		int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Culling,
-			FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override
-		{
-			const float BurnProgress = Burn.Get(-1.0f);
-			const float IssueProgress = Issue.Get(-1.0f);
-			if (BurnProgress < 0.0f && IssueProgress < 0.0f)
-			{
-				return SCompoundWidget::OnPaint(Args, Geometry, Culling, Elements, Layer, Style, bEnabled);
-			}
-			FVector2D Visible = Geometry.GetLocalSize();
-			if (BurnProgress >= 0.0f)
-			{
-				Visible.Y *= 1.0f - BurnProgress;
-			}
-			else
-			{
-				Visible.X *= IssueProgress;
-			}
-			Elements.PushClip(FSlateClippingZone(Geometry.ToPaintGeometry(Visible, FSlateLayoutTransform())));
-			const int32 Painted = SCompoundWidget::OnPaint(Args, Geometry, Culling, Elements, Layer, Style, bEnabled);
-			Elements.PopClip();
-			return Painted;
-		}
-
-	private:
-		TAttribute<float> Burn;
-		TAttribute<float> Issue;
-	};
-
 	class SAugmentCardInkEffect final : public SLeafWidget
 	{
 	public:
 		SLATE_BEGIN_ARGS(SAugmentCardInkEffect) {}
-			SLATE_ATTRIBUTE(float, Burn)
 			SLATE_ATTRIBUTE(float, Flip)
 		SLATE_END_ARGS()
-		void Construct(const FArguments& Args) { Burn = Args._Burn; Flip = Args._Flip; }
+		void Construct(const FArguments& Args) { Flip = Args._Flip; }
 
 		FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
 
@@ -93,28 +49,8 @@ namespace
 				FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), MoveTemp(Points),
 					ESlateDrawEffect::None, Color, true, Width);
 			};
-			const float BurnProgress = Burn.Get(-1.0f);
 			const float FlipProgress = Flip.Get(-1.0f);
-			if (BurnProgress >= 0.0f)
-			{
-				const float EdgeY = Size.Y * (1.0f - BurnProgress);
-				TArray<FVector2f> EmberEdge;
-				for (int32 Index = 0; Index <= 22; ++Index)
-				{
-					const float X = Size.X * Index / 22.0f;
-					const float Y = FMath::Clamp(EdgeY + 7.0f * FMath::Sin(Index * 4.17f + BurnProgress * 27.0f), 0.0f, Size.Y);
-					EmberEdge.Add({X, Y});
-					if (Index % 2 == 0)
-					{
-						const float Rise = 8.0f + 25.0f * FMath::Frac(BurnProgress * 3.0f + Index * 0.219f);
-						const FVector2f Spark(X + 5.0f * FMath::Sin(static_cast<float>(Index)), Y - Rise);
-						Draw({Spark, Spark + FVector2f(2, -4)}, FLinearColor(1.0f, 0.46f, 0.09f, 0.85f), 2.2f);
-					}
-				}
-				Draw(EmberEdge, FLinearColor(1.0f, 0.21f, 0.015f, 0.36f), 7.0f);
-				Draw(MoveTemp(EmberEdge), FLinearColor(1.0f, 0.67f, 0.18f, 0.95f), 2.2f);
-			}
-			else if (FlipProgress >= 0.0f && FlipProgress < 1.0f)
+			if (FlipProgress >= 0.0f && FlipProgress < 1.0f)
 			{
 				const float X = Size.X * FlipProgress;
 				const float Sheen = FMath::Sin(PI * FlipProgress);
@@ -125,7 +61,6 @@ namespace
 		}
 
 	private:
-		TAttribute<float> Burn;
 		TAttribute<float> Flip;
 	};
 
@@ -202,17 +137,20 @@ void UT10AugmentSelectWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 		FCardAnimation& Animation = CardAnimations[Index];
 		UOverlay* Visual = CardVisuals[Index];
 		UBorder* Transition = CardTransitions[Index];
-		if (Animation.BurnTime >= 0.0f)
+		const auto SetTextOpacity = [&](float Opacity)
 		{
-			Animation.BurnTime += InDeltaTime;
-			const float Burn = FMath::Clamp(Animation.BurnTime / 0.28f, 0.0f, 1.0f);
-			Visual->SetRenderScale(FVector2D(1.0));
-			OptionButtons[Index]->SetRenderOpacity(1.0f);
-			CardGlows[Index]->SetRenderOpacity(0.0f);
-			Transition->SetRenderOpacity(0.0f);
-			if (Burn >= 1.0f)
+			GroupTexts[Index]->SetRenderOpacity(Opacity);
+			NameTexts[Index]->SetRenderOpacity(Opacity);
+			DescriptionTexts[Index]->SetRenderOpacity(Opacity);
+		};
+		if (Animation.RefreshFadeTime >= 0.0f)
+		{
+			Animation.RefreshFadeTime += InDeltaTime;
+			const float Progress = FMath::Clamp(Animation.RefreshFadeTime / RefreshTextFadeOutSeconds, 0.0f, 1.0f);
+			SetTextOpacity(1.0f - FMath::SmoothStep(0.0f, 1.0f, Progress));
+			if (Progress >= 1.0f)
 			{
-				Animation.BurnTime = -1.0f;
+				Animation.RefreshFadeTime = -1.0f;
 				Animation.RevealTime = 0.0f;
 				Animation.bReissue = true;
 				if (UWorld* World = GetWorld())
@@ -226,16 +164,21 @@ void UT10AugmentSelectWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 			}
 			continue;
 		}
-		if (Animation.RevealTime < 0.38f)
+		const float RevealSeconds = Animation.bReissue ? RefreshTextFadeInSeconds : InitialCardRevealSeconds;
+		if (Animation.RevealTime < RevealSeconds)
 		{
-			Animation.RevealTime = FMath::Min(0.38f, Animation.RevealTime + InDeltaTime);
-			const float Progress = FMath::Clamp(Animation.RevealTime / 0.38f, 0.0f, 1.0f);
-			OptionButtons[Index]->SetRenderOpacity(1.0f);
-			Visual->SetRenderTransformPivot(FVector2D(0.5, 0.5));
-			Visual->SetRenderScale(FVector2D(1.0));
-			Visual->SetRenderOpacity(Animation.RevealTime <= 0.0f ? 0.0f : 1.0f);
-			Transition->SetBrush(FSlateRoundedBoxBrush(CardBlack, 14.0f, AugmentGold, 3.0f));
-			Transition->SetRenderOpacity(Animation.bReissue ? 0.0f : 1.0f - FMath::SmoothStep(0.35f, 0.66f, Progress));
+			Animation.RevealTime = FMath::Min(RevealSeconds, Animation.RevealTime + InDeltaTime);
+			const float Progress = FMath::Clamp(Animation.RevealTime / RevealSeconds, 0.0f, 1.0f);
+			if (Animation.bReissue)
+			{
+				SetTextOpacity(FMath::SmoothStep(0.0f, 1.0f, Progress));
+			}
+			else
+			{
+				Visual->SetRenderOpacity(Animation.RevealTime <= 0.0f ? 0.0f : 1.0f);
+				Transition->SetBrush(FSlateRoundedBoxBrush(CardBlack, 14.0f, AugmentGold, 3.0f));
+				Transition->SetRenderOpacity(1.0f - FMath::SmoothStep(0.35f, 0.66f, Progress));
+			}
 			continue;
 		}
 
@@ -301,7 +244,7 @@ void UT10AugmentSelectWidget::SetupOptions(const TArray<FT10AugmentData>& InOpti
 
 		// 버튼을 감싼 카드까지 숨겨야 빈 자리가 남지 않음
 		OptionColumns[Index]->SetVisibility(bHasOption ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-		RefreshButtons[Index]->SetIsEnabled(SelectedOption == INDEX_NONE && CardAnimations[Index].BurnTime < 0.0f &&
+		RefreshButtons[Index]->SetIsEnabled(SelectedOption == INDEX_NONE && CardAnimations[Index].RefreshFadeTime < 0.0f &&
 			Subsystem && Subsystem->CanRefreshOption(Index));
 
 		if (!bHasOption)
@@ -347,7 +290,8 @@ void UT10AugmentSelectWidget::SelectOption(int32 OptionIndex)
 {
 	if (SelectedOption != INDEX_NONE || !OptionButtons.IsValidIndex(OptionIndex) ||
 		OptionColumns[OptionIndex]->GetVisibility() == ESlateVisibility::Collapsed ||
-		CardAnimations[OptionIndex].BurnTime >= 0.0f || CardAnimations[OptionIndex].RevealTime < 0.38f)
+		CardAnimations[OptionIndex].RefreshFadeTime >= 0.0f || CardAnimations[OptionIndex].RevealTime <
+			(CardAnimations[OptionIndex].bReissue ? RefreshTextFadeInSeconds : InitialCardRevealSeconds))
 	{
 		return;
 	}
@@ -447,34 +391,7 @@ void UT10AugmentSelectWidget::BuildSelectionLayout()
 		GlowSlot->SetHorizontalAlignment(HAlign_Fill);
 		GlowSlot->SetVerticalAlignment(VAlign_Fill);
 		const TWeakObjectPtr<UT10AugmentSelectWidget> Widget(this);
-		const auto BurnProgress = [Widget, Index]()
-		{
-			if (const UT10AugmentSelectWidget* View = Widget.Get(); View && View->CardAnimations.IsValidIndex(Index))
-			{
-				const float Time = View->CardAnimations[Index].BurnTime;
-				return Time >= 0.0f ? FMath::Clamp(Time / 0.28f, 0.0f, 1.0f) : -1.0f;
-			}
-			return -1.0f;
-		};
-		UNativeWidgetHost* Paper = WidgetTree->ConstructWidget<UNativeWidgetHost>();
-		Paper->SetContent(SNew(SAugmentCardPaper)
-			.Burn_Lambda(BurnProgress)
-			.Issue_Lambda([Widget, Index]()
-			{
-				if (const UT10AugmentSelectWidget* View = Widget.Get(); View && View->CardAnimations.IsValidIndex(Index))
-				{
-					const FCardAnimation& Motion = View->CardAnimations[Index];
-					if (Motion.bReissue && Motion.RevealTime < 0.38f)
-					{
-						return FMath::Clamp(Motion.RevealTime / 0.38f, 0.0f, 1.0f);
-					}
-				}
-				return -1.0f;
-			})
-			[
-				OptionButton->TakeWidget()
-			]);
-		UOverlaySlot* ButtonSlot = Visual->AddChildToOverlay(Paper);
+		UOverlaySlot* ButtonSlot = Visual->AddChildToOverlay(OptionButton);
 		ButtonSlot->SetHorizontalAlignment(HAlign_Fill);
 		ButtonSlot->SetVerticalAlignment(VAlign_Fill);
 		CardVisuals.Add(Visual);
@@ -489,12 +406,12 @@ void UT10AugmentSelectWidget::BuildSelectionLayout()
 		CardTransitions.Add(Transition);
 		UNativeWidgetHost* InkEffect = WidgetTree->ConstructWidget<UNativeWidgetHost>();
 		InkEffect->SetContent(SNew(SAugmentCardInkEffect)
-			.Burn_Lambda(BurnProgress)
 			.Flip_Lambda([Widget, Index]()
 			{
 				if (const UT10AugmentSelectWidget* View = Widget.Get(); View && View->CardAnimations.IsValidIndex(Index))
 				{
-					return View->CardAnimations[Index].RevealTime / 0.38f;
+					const FCardAnimation& Motion = View->CardAnimations[Index];
+					return Motion.bReissue ? -1.0f : Motion.RevealTime / InitialCardRevealSeconds;
 				}
 				return -1.0f;
 			}));
@@ -587,7 +504,7 @@ UTextBlock* UT10AugmentSelectWidget::CreateText(const FText& InText, int32 FontS
 void UT10AugmentSelectWidget::RefreshOption(int32 OptionIndex)
 {
 	if (SelectedOption != INDEX_NONE || !CardAnimations.IsValidIndex(OptionIndex) ||
-		CardAnimations[OptionIndex].BurnTime >= 0.0f || CardAnimations[OptionIndex].RevealTime < 0.38f)
+		CardAnimations[OptionIndex].RefreshFadeTime >= 0.0f || CardAnimations[OptionIndex].RevealTime < InitialCardRevealSeconds)
 	{
 		return;
 	}
@@ -596,7 +513,7 @@ void UT10AugmentSelectWidget::RefreshOption(int32 OptionIndex)
 	const UT10AugmentSubsystem* Subsystem = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
 	if (Subsystem && Subsystem->CanRefreshOption(OptionIndex))
 	{
-		CardAnimations[OptionIndex].BurnTime = 0.0f;
+		CardAnimations[OptionIndex].RefreshFadeTime = 0.0f;
 		RefreshButtons[OptionIndex]->SetIsEnabled(false);
 	}
 }

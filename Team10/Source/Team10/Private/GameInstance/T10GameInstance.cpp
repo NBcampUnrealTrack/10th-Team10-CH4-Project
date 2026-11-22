@@ -1,5 +1,6 @@
 #include "GameInstance/T10GameInstance.h"
 #include "AudioDevice.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWave.h"
 #include "GameInstance/T10StageProgressSave.h"
@@ -28,7 +29,8 @@ namespace
 {
 	constexpr TCHAR StageProgressSlot[] = TEXT("T10StageProgress");
 	constexpr float FadeDuration = 0.4f;
-	constexpr float LoadingPreviewDuration = 0.25f;
+	constexpr float LoadingArtworkFadeDuration = 0.55f;
+	constexpr float StageEntryMusicFadeDuration = FadeDuration + LoadingArtworkFadeDuration;
 	constexpr int32 TransitionZOrder = 10000;
 	constexpr int32 RequiredShaderIdleFrames = 2;
 
@@ -58,19 +60,18 @@ UT10GameInstance::UT10GameInstance()
 	static ConstructorHelpers::FObjectFinder<UTexture2D> Artwork(TEXT("/Game/Team10/UI/T_LoadingWizard.T_LoadingWizard"));
 	LoadingArtworkTexture = Artwork.Object;
 	static ConstructorHelpers::FObjectFinder<USoundWave> Menu(
-		TEXT("/Game/Team10/Audio/BGM_TitleLantern.BGM_TitleLantern"));
+		TEXT("/Game/Team10/Audio/BGM_AtlasOverture.BGM_AtlasOverture"));
 	MenuTrack = Menu.Object;
-	static ConstructorHelpers::FObjectFinder<USoundWave> Settings(
-		TEXT("/Game/Team10/Audio/BGM_SettingsHearth.BGM_SettingsHearth"));
-	static ConstructorHelpers::FObjectFinder<USoundWave> StageSelection(
-		TEXT("/Game/Team10/Audio/BGM_StageAtlas.BGM_StageAtlas"));
-	SettingsTrack = Settings.Object;
-	StageSelectionTrack = StageSelection.Object;
 }
 
 void UT10GameInstance::Init()
 {
 	Super::Init();
+	if (GConfig)
+	{
+		GConfig->GetFloat(TEXT("T10.Audio"), TEXT("MasterVolume"), MasterVolume, GGameUserSettingsIni);
+		MasterVolume = FMath::Clamp(MasterVolume, 0.0f, 1.0f);
+	}
 	if (UGameplayStatics::DoesSaveGameExist(StageProgressSlot, 0))
 	{
 		StageProgress = Cast<UT10StageProgressSave>(UGameplayStatics::LoadGameFromSlot(StageProgressSlot, 0));
@@ -94,6 +95,11 @@ void UT10GameInstance::Init()
 
 void UT10GameInstance::Shutdown()
 {
+	if (GConfig)
+	{
+		GConfig->SetFloat(TEXT("T10.Audio"), TEXT("MasterVolume"), MasterVolume, GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+	}
 	StopMenuMusic();
 	FTSTicker::RemoveTicker(TransitionTicker);
 	TransitionTicker.Reset();
@@ -123,26 +129,25 @@ void UT10GameInstance::SetMasterVolume(float Value)
 	}
 }
 
-void UT10GameInstance::StopMenuMusic()
+void UT10GameInstance::StopMenuMusic(float FadeSeconds)
 {
 	if (IsValid(MenuMusic))
 	{
-		MenuMusic->Stop();
+		if (FadeSeconds > 0.0f)
+		{
+			MenuMusic->FadeOut(FadeSeconds, 0.0f);
+		}
+		else
+		{
+			MenuMusic->Stop();
+		}
 	}
 	MenuMusic = nullptr;
 }
 
-void UT10GameInstance::PlayMenuMusic(ET10MenuScreen Screen)
+void UT10GameInstance::PlayMenuMusic()
 {
 	USoundWave* Track = MenuTrack;
-	if (Screen == ET10MenuScreen::Settings)
-	{
-		Track = SettingsTrack;
-	}
-	else if (Screen == ET10MenuScreen::StageSelection)
-	{
-		Track = StageSelectionTrack;
-	}
 	if (!Track || (IsValid(MenuMusic) && MenuMusic->Sound == Track && MenuMusic->IsPlaying()))
 	{
 		return;
@@ -153,18 +158,18 @@ void UT10GameInstance::PlayMenuMusic(ET10MenuScreen Screen)
 	{
 		return;
 	}
-	StopMenuMusic();
+	StopMenuMusic(0.65f);
 	Track->bLooping = true;
 	MenuMusic = Next;
 	MenuMusic->bIsUISound = true;
 	SetMasterVolume(MasterVolume);
-	MenuMusic->FadeIn(0.45f, 0.40f);
+	MenuMusic->FadeIn(0.65f, 0.40f);
 	UE_LOG(LogTemp, Log, TEXT("Menu music: %s"), *GetNameSafe(Track));
 }
 
 void UT10GameInstance::RevealMenu()
 {
-	PlayMenuMusic(ET10MenuScreen::Title);
+	PlayMenuMusic();
 	if (ScreenTransition == EScreenTransition::Idle && AddTransitionOverlay(1.0f))
 	{
 		SetTransitionPhase(EScreenTransition::FadeFromBlack);
@@ -254,7 +259,7 @@ bool UT10GameInstance::TickTransition(float DeltaSeconds)
 	switch (ScreenTransition)
 	{
 	case EScreenTransition::FadeToBlack:
-		TransitionOverlay->SetRenderOpacity(Progress);
+		TransitionOverlay->SetRenderOpacity(FMath::SmoothStep(0.0f, 1.0f, Progress));
 		if (Progress >= 1.0f)
 		{
 			if (PendingMenuSwap)
@@ -267,6 +272,7 @@ bool UT10GameInstance::TickTransition(float DeltaSeconds)
 			{
 				if (TransitionArtwork)
 				{
+					TransitionArtwork->SetRenderOpacity(0.0f);
 					TransitionArtwork->SetVisibility(EVisibility::Visible);
 				}
 				SetTransitionPhase(EScreenTransition::ShowLoading);
@@ -274,7 +280,11 @@ bool UT10GameInstance::TickTransition(float DeltaSeconds)
 		}
 		break;
 	case EScreenTransition::ShowLoading:
-		if (TransitionElapsed >= LoadingPreviewDuration)
+		if (TransitionArtwork)
+		{
+			TransitionArtwork->SetRenderOpacity(FMath::SmoothStep(0.0f, LoadingArtworkFadeDuration, TransitionElapsed));
+		}
+		if (TransitionElapsed >= LoadingArtworkFadeDuration)
 		{
 			SetTransitionPhase(EScreenTransition::Travel);
 			if (IsMoviePlayerEnabled())
@@ -313,7 +323,7 @@ bool UT10GameInstance::TickTransition(float DeltaSeconds)
 	case EScreenTransition::FadeFromBlack:
 		if (TransitionOverlay)
 		{
-			TransitionOverlay->SetRenderOpacity(1.0f - Progress);
+			TransitionOverlay->SetRenderOpacity(1.0f - FMath::SmoothStep(0.0f, 1.0f, Progress));
 		}
 		if (!TransitionOverlay || Progress >= 1.0f)
 		{
@@ -340,6 +350,13 @@ bool UT10GameInstance::TickTransition(float DeltaSeconds)
 
 void UT10GameInstance::HandleMapLoaded(UWorld* LoadedWorld)
 {
+	if (LoadedWorld && LoadedWorld->GetGameInstance() == this)
+	{
+		if (FAudioDeviceHandle Device = LoadedWorld->GetAudioDevice(); Device.IsValid())
+		{
+			Device->SetTransientPrimaryVolume(MasterVolume);
+		}
+	}
 	if (ScreenTransition != EScreenTransition::Travel || !LoadedWorld || LoadedWorld->GetGameInstance() != this)
 	{
 		return;
@@ -393,6 +410,10 @@ void UT10GameInstance::HandleTravelFailure(UWorld* World, ETravelFailure::Type F
 	if (World && World->GetGameInstance() == this && ScreenTransition == EScreenTransition::Travel)
 	{
 		PendingLevel = NAME_None;
+		if (World->GetMapName().EndsWith(MainMenuLevelName.ToString()))
+		{
+			PlayMenuMusic();
+		}
 		SetTransitionPhase(EScreenTransition::FadeFromBlack);
 	}
 }
@@ -409,16 +430,17 @@ void UT10GameInstance::StartStage(FName StageId, FName LevelName)
 		return;
 	}
 
-	StopMenuMusic();
 	SelectedStageId = StageId;
 	SelectedLevelName = LevelName;
 	if (AddTransitionOverlay(0.0f))
 	{
+		StopMenuMusic(StageEntryMusicFadeDuration);
 		PendingLevel = LevelName;
 		SetTransitionPhase(EScreenTransition::FadeToBlack);
 	}
 	else
 	{
+		StopMenuMusic();
 		SetTransitionPhase(EScreenTransition::Travel);
 		UGameplayStatics::OpenLevel(this, LevelName);
 	}

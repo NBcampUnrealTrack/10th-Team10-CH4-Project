@@ -21,6 +21,7 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Stage")
 	void ShowStageWidget();
+	void ReturnToTitleScreen();
 
 protected:
 	virtual void BeginPlay() override;

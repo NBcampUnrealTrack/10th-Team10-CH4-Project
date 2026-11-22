@@ -213,6 +213,7 @@ void UT10HUDWidget::ToggleHUDHelp()
 		if (UT10HUDWidget* Widget = HUD.Get(); Widget && Widget->HelpPanel && !Widget->ResultPanel)
 		{
 			Widget->HelpPanel->SetVisibility(bClosing ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+			Widget->SetKeyboardFocus();
 			if (bClosing && Widget->bHelpPausedGame)
 			{
 				if (AT10GameModeBase* ActiveMode = GameMode.Get(); ActiveMode && ActiveMode->GetWorld()->IsPaused())

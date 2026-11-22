@@ -1,5 +1,6 @@
 #include "UI/T10HUDWidget.h"
 #include "UI/T10UIFont.h"
+#include "UI/T10DisplaySettingsWidget.h"
 #include "UI/T10QuitPrompt.h"
 #include "InputCoreTypes.h"
 
@@ -434,6 +435,7 @@ void UT10HUDWidget::BuildCombatLayout()
 	Settings->AddChildToVerticalBox(MakeLabel(Tree, LOCTEXT("MasterVolume", "전체 음향"), 21))
 		->SetPadding(FMargin(0, 0, 0, 7));
 	USlider* Volume = Tree.ConstructWidget<USlider>();
+	HUDMasterVolume = Volume;
 	Volume->SetSliderBarColor(PanelEdge);
 	Volume->SetSliderHandleColor(TextColor);
 	if (const UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
@@ -442,6 +444,11 @@ void UT10HUDWidget::BuildCombatLayout()
 	}
 	Volume->OnValueChanged.AddDynamic(this, &UT10HUDWidget::SetHUDMasterVolume);
 	Settings->AddChildToVerticalBox(Sized(Tree, Volume, 360, 36))->SetPadding(FMargin(0, 0, 0, 14));
+
+	if (UT10DisplaySettingsWidget* DisplaySettings = CreateWidget<UT10DisplaySettingsWidget>(GetOwningPlayer()))
+	{
+		Settings->AddChildToVerticalBox(DisplaySettings)->SetHorizontalAlignment(HAlign_Center);
+	}
 
 	const auto AddSettingsButton = [&](UButton* Button, const FText& Caption)
 	{
@@ -460,9 +467,14 @@ void UT10HUDWidget::BuildCombatLayout()
 	Quit->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::QuitFromHUDSettings);
 	AddSettingsButton(Quit, LOCTEXT("SettingsQuit", "종료"));
 
-	UOverlaySlot* ModalSlot = SettingsOverlay->AddChildToOverlay(Frame(Tree, Settings, FMargin(24)));
-	ModalSlot->SetHorizontalAlignment(HAlign_Center);
-	ModalSlot->SetVerticalAlignment(VAlign_Center);
+	UScaleBox* SettingsFit = Tree.ConstructWidget<UScaleBox>();
+	SettingsFit->SetStretch(EStretch::ScaleToFit);
+	SettingsFit->SetStretchDirection(EStretchDirection::DownOnly);
+	SettingsFit->SetContent(Frame(Tree, Settings, FMargin(24)));
+	UOverlaySlot* ModalSlot = SettingsOverlay->AddChildToOverlay(SettingsFit);
+	ModalSlot->SetHorizontalAlignment(HAlign_Fill);
+	ModalSlot->SetVerticalAlignment(VAlign_Fill);
+	ModalSlot->SetPadding(FMargin(20));
 	SettingsPanel = SettingsOverlay;
 	UCanvasPanelSlot* SettingsSlot = Canvas->AddChildToCanvas(SettingsPanel);
 	SettingsSlot->SetAnchors(FAnchors(0, 0, 1, 1));
@@ -549,6 +561,13 @@ void UT10HUDWidget::ToggleHUDSettings()
 	if (bSettingsPausedGame)
 	{
 		Mode->RequestTogglePause();
+	}
+	if (HUDMasterVolume)
+	{
+		if (const UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+		{
+			HUDMasterVolume->SetValue(Instance->GetMasterVolume());
+		}
 	}
 	SettingsPanel->SetVisibility(ESlateVisibility::Visible);
 	SetKeyboardFocus();
@@ -930,6 +949,10 @@ void UT10HUDWidget::FadeResultToBlack(TFunction<void()> OnFinished)
 	}
 
 	bResultLeaving = true;
+	if (AT10GameModeBase* Mode = GetWorld()->GetAuthGameMode<AT10GameModeBase>())
+	{
+		Mode->FadeOutResultMusic(0.4f);
+	}
 	UBorder* Black = WidgetTree->ConstructWidget<UBorder>();
 	Black->SetBrush(FSlateColorBrush(FLinearColor::Black));
 	Black->SetRenderOpacity(0.0f);

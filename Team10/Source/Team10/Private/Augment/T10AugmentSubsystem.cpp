@@ -11,6 +11,8 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Sound/SoundWave.h"
+#include "UObject/ConstructorHelpers.h"
 #include "TimerManager.h"
 
 namespace
@@ -141,6 +143,13 @@ namespace
 		TEXT("T10.Summon.ForceStar"),
 		0,
 		TEXT("Force every summon to this star (1-4). 0 uses normal rates."));
+}
+
+UT10AugmentSubsystem::UT10AugmentSubsystem()
+{
+	static ConstructorHelpers::FObjectFinder<USoundWave> Sound(
+		TEXT("/Game/Team10/Audio/SFX_AugmentConfirm.SFX_AugmentConfirm"));
+	AugmentConfirmSound = Sound.Object;
 }
 
 void UT10AugmentSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -339,6 +348,10 @@ void UT10AugmentSubsystem::SelectAugment(int32 OptionIndex)
 	const FT10AugmentData Picked = CurrentOptions[OptionIndex];
 	OwnedAugments.Add(Picked);
 	CurrentOptions.Reset();
+	if (AugmentConfirmSound)
+	{
+		UGameplayStatics::PlaySound2D(this, AugmentConfirmSound, 0.55f, 1.0f, 0.0f, nullptr, nullptr, true);
+	}
 
 	const int32 GroupCount = GetOwnedCountInGroup(Picked.Group);
 	const FString Message = FString::Printf(TEXT("증강 획득: [%s] %s (그룹 %d개, 효과 합계 %.1f%%)"),

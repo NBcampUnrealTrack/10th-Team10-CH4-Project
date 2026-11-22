@@ -9,6 +9,7 @@ class UButton;
 class UTexture2D;
 class UVerticalBox;
 class UOverlay;
+class USlider;
 
 UCLASS()
 class TEAM10_API UT10TitleWidget : public UUserWidget
@@ -42,9 +43,6 @@ protected:
 
 private:
 	UFUNCTION()
-	void ToggleDisplayMode();
-
-	UFUNCTION()
 	void SetTitleVolume(float Value);
 
 	UFUNCTION()
@@ -52,6 +50,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UOverlay> TitleQuitPrompt;
+
+	UPROPERTY()
+	TObjectPtr<USlider> TitleMasterVolume;
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> BackgroundArt;

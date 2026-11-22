@@ -25,6 +25,8 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SNullWidget.h"
 #include "Widgets/SOverlay.h"
+#include "Widgets/SLeafWidget.h"
+#include "Rendering/DrawElements.h"
 #include "Widgets/Text/STextBlock.h"
 #include "../../TowerBase.h"
 #include "../../TowerSummoner.h"
@@ -38,6 +40,60 @@ namespace
 	const FVector2D PanelSize(384, 198 + ActionHeight + ActionGap);
 	constexpr float PanelScale = 1.65f;
 	const FLinearColor Cream(FColor::FromHex(TEXT("FFF0D1")));
+
+	enum class ETowerStatIcon : uint8 { Damage, Speed, Range };
+
+	class STowerStatIcon final : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(STowerStatIcon) : _Kind(ETowerStatIcon::Damage) {}
+			SLATE_ARGUMENT(ETowerStatIcon, Kind)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& Args) { Kind = Args._Kind; }
+		FVector2D ComputeDesiredSize(float) const override { return FVector2D(22, 22); }
+
+		int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
+			FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool) const override
+		{
+			const FLinearColor IconGold(FColor::FromHex(TEXT("EDC47B")));
+			const auto Line = [&](TArray<FVector2f> Points, float Width)
+			{
+				FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), MoveTemp(Points),
+					ESlateDrawEffect::None, IconGold, true, Width);
+			};
+			switch (Kind)
+			{
+			case ETowerStatIcon::Damage:
+				Line({{7,13},{14,5},{20,2},{17,8},{9,15},{7,13}}, 2.0f);
+				Line({{4,10},{12,18}}, 2.0f);
+				Line({{7,15},{3,19}}, 2.5f);
+				break;
+			case ETowerStatIcon::Speed:
+				Line({{3,6},{19,6},{15,10},{6,10}}, 2.1f);
+				Line({{3,13},{15,13},{11,17},{4,17}}, 2.1f);
+				break;
+			case ETowerStatIcon::Range:
+				{
+					TArray<FVector2f> Ring;
+					for (int32 Step = 0; Step <= 24; ++Step)
+					{
+						const float Angle = Step * (2.0f * PI / 24.0f);
+						Ring.Add(FVector2f(11, 11) + FVector2f(FMath::Cos(Angle), FMath::Sin(Angle)) * 6.5f);
+					}
+					Line(MoveTemp(Ring), 1.8f);
+					Line({{11,1},{11,7}}, 1.8f);
+					Line({{11,15},{11,21}}, 1.8f);
+					Line({{1,11},{7,11}}, 1.8f);
+					Line({{15,11},{21,11}}, 1.8f);
+					break;
+				}
+			}
+			return Layer;
+		}
+
+	private:
+		ETowerStatIcon Kind = ETowerStatIcon::Damage;
+	};
 
 	TSharedRef<SImage> MakePanelArtwork(UTexture2D* Texture, const FVector2D& MinUV, const FVector2D& MaxUV)
 	{
@@ -101,9 +157,10 @@ namespace
 			];
 	}
 
-	FText FormatTowerNumber(float Value)
+	FText FormatTowerNumber(float Value, int32 MinFractionalDigits = 0)
 	{
 		FNumberFormattingOptions Format;
+		Format.MinimumFractionalDigits = MinFractionalDigits;
 		Format.MaximumFractionalDigits = 2;
 		return FText::AsNumber(Value, &Format);
 	}
@@ -236,10 +293,14 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 			return FReply::Handled();
 		}));
 
-	const auto TowerStatRow = [](const FText& Label, TAttribute<FText> Value)
+	const auto TowerStatRow = [](ETowerStatIcon Icon, const FText& Label, TAttribute<FText> Value)
 	{
 		return SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 7, 0)
+			[
+				SNew(STowerStatIcon).Kind(Icon)
+			]
+			+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(0, 0, 8, 0)
 			[
 				SNew(STextBlock).Text(Label).Font(T10UIFont::Make(14)).ColorAndOpacity(Cream)
 			]
@@ -266,7 +327,7 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 				[
 					MakeTowerPortrait(Portrait, Sprite ? Sprite->GetSprite() : nullptr)
 				]
-				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(31, 157, 134, 24))
+				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(31, 163, 134, 22))
 				[
 					MakeTowerValue(Tower.GetTowerDisplayName(), HAlign_Center, Tower.GetTowerGradeColor())
 				]
@@ -284,22 +345,22 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().FillHeight(1)
 						[
-							TowerStatRow(LOCTEXT("Attack", "공격력"), TAttribute<FText>::CreateLambda([Target]()
+							TowerStatRow(ETowerStatIcon::Damage, LOCTEXT("Attack", "공격력"), TAttribute<FText>::CreateLambda([Target]()
 							{
 								return Target.IsValid() ? FormatTowerNumber(Target->GetEffectiveAttackDamage()) : FText::GetEmpty();
 							}))
 						]
 						+ SVerticalBox::Slot().FillHeight(1)
 						[
-							TowerStatRow(LOCTEXT("Speed", "공격속도"), TAttribute<FText>::CreateLambda([Target]()
+							TowerStatRow(ETowerStatIcon::Speed, LOCTEXT("Speed", "공격속도"), TAttribute<FText>::CreateLambda([Target]()
 							{
-								return Target.IsValid() ? FText::Format(LOCTEXT("AttacksPerSecond", "초당 {0}회"),
-									FormatTowerNumber(1.0f / Target->GetEffectiveAttackInterval())) : FText::GetEmpty();
+								return Target.IsValid() ? FText::Format(LOCTEXT("AttacksPerSecondCompact", "{0}/s"),
+									FormatTowerNumber(1.0f / Target->GetEffectiveAttackInterval(), 1)) : FText::GetEmpty();
 							}))
 						]
 						+ SVerticalBox::Slot().FillHeight(1)
 						[
-							TowerStatRow(LOCTEXT("Range", "사거리"), TAttribute<FText>::CreateLambda([Target]()
+							TowerStatRow(ETowerStatIcon::Range, LOCTEXT("Range", "사거리"), TAttribute<FText>::CreateLambda([Target]()
 							{
 								return Target.IsValid() ? FormatTowerNumber(Target->GetEffectiveAttackRadius()) : FText::GetEmpty();
 							}))

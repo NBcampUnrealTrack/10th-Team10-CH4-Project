@@ -19,6 +19,7 @@ class TEAM10_API UT10AugmentSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	UT10AugmentSubsystem();
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Deinitialize() override;
@@ -73,6 +74,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "T10|Augment")
 	float GetGroupMultiplier(ET10AugmentGroup Group) const;
 private:
+	UPROPERTY()
+	TObjectPtr<class USoundWave> AugmentConfirmSound;
+
 	UFUNCTION()
 	void HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase);
 

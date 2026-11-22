@@ -107,6 +107,39 @@ void AT10MenuPlayerController::ShowStageWidget()
 	DisplayStageWidget();
 }
 
+void AT10MenuPlayerController::ReturnToTitleScreen()
+{
+	const TWeakObjectPtr<AT10MenuPlayerController> Menu(this);
+	const auto ShowMain = [Menu]()
+	{
+		AT10MenuPlayerController* Controller = Menu.Get();
+		if (!Controller || !Controller->MainMenuWidgetClass)
+		{
+			return;
+		}
+		UUserWidget* Title = CreateWidget<UUserWidget>(Controller, Controller->MainMenuWidgetClass);
+		if (!Title)
+		{
+			return;
+		}
+		Controller->ClearAllWidgets();
+		Controller->MainMenuWidget = Title;
+		Title->AddToViewport();
+		FInputModeUIOnly InputMode;
+		InputMode.SetWidgetToFocus(Title->TakeWidget());
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		Controller->SetInputMode(InputMode);
+	};
+	if (UT10GameInstance* Instance = GetGameInstance<UT10GameInstance>())
+	{
+		Instance->FadeBetweenMenus(ShowMain);
+	}
+	else
+	{
+		ShowMain();
+	}
+}
+
 void AT10MenuPlayerController::DisplayStageWidget()
 {
 	if (!StageWidgetClass)
@@ -124,10 +157,6 @@ void AT10MenuPlayerController::DisplayStageWidget()
 	ClearAllWidgets();
 	StageWidgetInstance = StageWidget;
 	StageWidgetInstance->AddToViewport();
-	if (UT10GameInstance* Instance = GetGameInstance<UT10GameInstance>())
-	{
-		Instance->PlayMenuMusic(ET10MenuScreen::StageSelection);
-	}
 	SetShowMouseCursor(true);
 
 	FInputModeUIOnly InputMode;

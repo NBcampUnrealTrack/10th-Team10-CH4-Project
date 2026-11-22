@@ -202,10 +202,10 @@ AT10GameModeBase::AT10GameModeBase()
 	ClearSound = Clear.Object;
 	DefeatSound = Defeat.Object;
 	static ConstructorHelpers::FObjectFinder<USoundWave> Results(
-		TEXT("/Game/Team10/Audio/BGM_ResultDawn.BGM_ResultDawn"));
+		TEXT("/Game/Team10/Audio/BGM_ClearFestival.BGM_ClearFestival"));
 	ResultMusic = Results.Object;
 	static ConstructorHelpers::FObjectFinder<USoundWave> DefeatTrack(
-		TEXT("/Game/Team10/Audio/BGM_ResultQuiet.BGM_ResultQuiet"));
+		TEXT("/Game/Team10/Audio/BGM_OverOnward.BGM_OverOnward"));
 	DefeatMusic = DefeatTrack.Object;
 }
 
@@ -319,26 +319,41 @@ void AT10GameModeBase::PlayStageMusic(USoundWave* Track)
 		StageMusicComponent->FadeOut(0.45f, 0.0f);
 	}
 	Track->bLooping = true;
-	Next->bIsUISound = false;
+	Next->bIsUISound = true;
 	Next->FadeIn(0.45f, 0.36f);
 	CurrentMusic = Track;
 	StageMusicComponent = Next;
 	UE_LOG(LogTemp, Log, TEXT("Stage music: %s"), *GetNameSafe(Track));
 }
 
-void AT10GameModeBase::StopStageMusic()
+void AT10GameModeBase::StopStageMusic(float FadeSeconds)
 {
 	if (IsValid(StageMusicComponent))
 	{
-		StageMusicComponent->Stop();
+		if (FadeSeconds > 0.0f)
+		{
+			StageMusicComponent->FadeOut(FadeSeconds, 0.0f);
+		}
+		else
+		{
+			StageMusicComponent->Stop();
+		}
 	}
 	StageMusicComponent = nullptr;
 	CurrentMusic = nullptr;
 }
 
+void AT10GameModeBase::FadeOutResultMusic(float Duration)
+{
+	if (IsValid(ResultMusicComponent))
+	{
+		ResultMusicComponent->FadeOut(Duration, 0.0f);
+	}
+}
+
 void AT10GameModeBase::PlayStageResult(USoundWave* Sound)
 {
-	StopStageMusic();
+	StopStageMusic(0.4f);
 	USoundWave* Track = Sound == DefeatSound ? DefeatMusic.Get() : ResultMusic.Get();
 	if (Track)
 	{
@@ -347,7 +362,7 @@ void AT10GameModeBase::PlayStageResult(USoundWave* Sound)
 		if (ResultMusicComponent)
 		{
 			ResultMusicComponent->bIsUISound = true;
-			ResultMusicComponent->FadeIn(2.3f, 0.32f);
+			ResultMusicComponent->FadeIn(1.25f, 0.32f);
 			UE_LOG(LogTemp, Log, TEXT("Result music: %s"), *GetNameSafe(Track));
 		}
 	}
@@ -630,9 +645,12 @@ void AT10GameModeBase::SetupTimeOfDay()
 void AT10GameModeBase::HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase OldPhase)
 {
 	GetWorldTimerManager().ClearTimer(AutoWaveStartTimerHandle);
-	if (NewPhase == ET10GamePhase::Preparing)
+	if (NewPhase == ET10GamePhase::AugmentSelect || NewPhase == ET10GamePhase::Preparing)
 	{
 		PlayStageMusic(BattleMusic);
+	}
+	if (NewPhase == ET10GamePhase::Preparing)
+	{
 		// Defer the transition so all phase listeners finish before InWave fires.
 		GetWorldTimerManager().SetTimer(
 			AutoWaveStartTimerHandle, this, &AT10GameModeBase::RequestStartWave,

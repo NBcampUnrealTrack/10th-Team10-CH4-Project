@@ -204,6 +204,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UWidget> SettingsPanel;
 
+	UPROPERTY()
+	TObjectPtr<class USlider> HUDMasterVolume;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UNativeWidgetHost> TowerInfoHost;
 

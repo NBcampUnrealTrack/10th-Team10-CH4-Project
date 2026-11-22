@@ -50,6 +50,7 @@ public:
 	void NotifyEnemySpawned();
 	void NotifyWaveEnemiesScheduled(int64 Count);
 	void UpdateWaveMusic(bool bContainsBoss);
+	void FadeOutResultMusic(float Duration);
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Enemy")
 	void NotifySpawnFinished();
@@ -71,7 +72,7 @@ private:
 	friend class UT10GameInstance;
 	void StartStagePhase();
 	void PlayStageMusic(USoundWave* Track);
-	void StopStageMusic();
+	void StopStageMusic(float FadeSeconds = 0.0f);
 	void PlayStageResult(USoundWave* Sound);
 
 	UPROPERTY()

@@ -3,6 +3,7 @@
 #include "UI/T10QuitPrompt.h"
 #include "GameInstance/T10GameInstance.h"
 #include "Components/Slider.h"
+#include "UI/T10DisplaySettingsWidget.h"
 #include "Components/Overlay.h"
 #include "InputCoreTypes.h"
 
@@ -23,7 +24,6 @@
 #include "Controller/T10MenuPlayerController.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
-#include "GameFramework/GameUserSettings.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Styling/CoreStyle.h"
@@ -157,6 +157,7 @@ void UT10TitleWidget::NativeOnInitialized()
 		->SetPadding(FMargin(0, 0, 0, 24));
 	OptionsMenu->AddChildToVerticalBox(MenuText(Tree, LOCTEXT("MenuMasterVolume", "전체 음향"), 23));
 	USlider* MasterSlider = Tree.ConstructWidget<USlider>();
+	TitleMasterVolume = MasterSlider;
 	MasterSlider->SetSliderBarColor(Gold);
 	MasterSlider->SetSliderHandleColor(Ivory);
 	if (const UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
@@ -169,9 +170,10 @@ void UT10TitleWidget::NativeOnInitialized()
 	SliderSize->SetHeightOverride(54.0f);
 	SliderSize->SetContent(MasterSlider);
 	OptionsMenu->AddChildToVerticalBox(SliderSize)->SetPadding(FMargin(0, 0, 0, 10));
-	UButton* DisplayMode = Tree.ConstructWidget<UButton>();
-	AddMenuButton(Tree, *OptionsMenu, *DisplayMode, LOCTEXT("ToggleDisplayMode", "전체 화면 전환"), Navy);
-	DisplayMode->OnClicked.AddDynamic(this, &UT10TitleWidget::ToggleDisplayMode);
+	if (UT10DisplaySettingsWidget* DisplaySettings = CreateWidget<UT10DisplaySettingsWidget>(GetOwningPlayer()))
+	{
+		OptionsMenu->AddChildToVerticalBox(DisplaySettings)->SetHorizontalAlignment(HAlign_Center);
+	}
 	UButton* Back = Tree.ConstructWidget<UButton>();
 	AddMenuButton(Tree, *OptionsMenu, *Back, LOCTEXT("Back", "뒤로"), Navy);
 	Back->OnClicked.AddDynamic(this, &UT10TitleWidget::OnOptionButtonClicked);
@@ -211,21 +213,15 @@ void UT10TitleWidget::OnOptionButtonClicked()
 		OptionsMenu->SetVisibility(bShowOptions ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
 		{
-			Instance->PlayMenuMusic(bShowOptions ? ET10MenuScreen::Settings : ET10MenuScreen::Title);
+			if (bShowOptions && TitleMasterVolume)
+			{
+				TitleMasterVolume->SetValue(Instance->GetMasterVolume());
+			}
 		}
 		SetKeyboardFocus();
 	}
 }
 
-void UT10TitleWidget::ToggleDisplayMode()
-{
-	if (UGameUserSettings* Settings = GEngine->GetGameUserSettings())
-	{
-		Settings->SetFullscreenMode(Settings->GetFullscreenMode() == EWindowMode::Windowed
-			? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
-		Settings->ApplySettings(false);
-	}
-}
 
 FReply UT10TitleWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
@@ -259,7 +255,12 @@ void UT10TitleWidget::OnExitButtonClicked()
 {
 	if (TitleQuitPrompt)
 	{
-		TitleQuitPrompt->SetVisibility(TitleQuitPrompt->IsVisible() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+		const bool bOpening = !TitleQuitPrompt->IsVisible();
+		TitleQuitPrompt->SetVisibility(bOpening ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		if (TitleMenu)
+		{
+			TitleMenu->SetVisibility(bOpening ? ESlateVisibility::Hidden : ESlateVisibility::Visible);
+		}
 		SetKeyboardFocus();
 	}
 }

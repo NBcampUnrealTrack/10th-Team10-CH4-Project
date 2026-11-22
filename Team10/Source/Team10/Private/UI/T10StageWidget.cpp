@@ -1,6 +1,7 @@
 #include "UI/T10StageWidget.h"
 
 #include "UI/T10UIFont.h"
+#include "Controller/T10MenuPlayerController.h"
 #include "InputCoreTypes.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Button.h"
@@ -340,6 +341,11 @@ FReply UT10StageWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const 
 
 void UT10StageWidget::ReturnToTitle()
 {
+	if (AT10MenuPlayerController* Controller = Cast<AT10MenuPlayerController>(GetOwningPlayer()))
+	{
+		Controller->ReturnToTitleScreen();
+		return;
+	}
 	if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
 	{
 		Instance->ReturnToMainMenu();
