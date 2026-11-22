@@ -2,6 +2,7 @@
 #include "Augment/T10AugmentSubsystem.h"
 #include "Camera/CameraComponent.h"
 #include "GameState/T10GameStateBase.h"
+#include "Feedback/T10TowerFeedbackSubsystem.h"
 
 #include "Enemy/Enemy.h"
 #include "Components/SceneComponent.h"
@@ -13,6 +14,7 @@
 #include "Paper2DModule.h"
 #include "TowerProjectile.h"
 #include "TowerSummoner.h"
+#include "TowerSandWall.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -60,6 +62,15 @@ ATowerBase::ATowerBase()
     TowerNameplate->SetPivot(FVector2D(0.5, 1.0));
     TowerNameplate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     TowerNameplate->SetVisibility(false);
+
+    SandChargeGauge = CreateDefaultSubobject<UWidgetComponent>(TEXT("SandChargeGauge"));
+    SandChargeGauge->SetupAttachment(SceneRoot);
+    SandChargeGauge->SetAbsolute(true, true, true);
+    SandChargeGauge->SetWidgetSpace(EWidgetSpace::World);
+    SandChargeGauge->SetPivot(FVector2D(0.5, 0.5));
+    SandChargeGauge->SetCastShadow(false);
+    SandChargeGauge->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    SandChargeGauge->SetVisibility(false);
 
     AttackRange = CreateDefaultSubobject<USphereComponent>(
         TEXT("AttackRange")
@@ -143,7 +154,7 @@ void ATowerBase::TryAttack()
     {
         StartAttackTimer();
     }
-    if (!bIsPlaced || !ProjectileClass)
+    if (!bIsPlaced || (!ProjectileClass && AttackStyle != ETowerAttackStyle::Magic))
     {
         return;
     }
@@ -151,6 +162,18 @@ void ATowerBase::TryAttack()
     AEnemy* Target = FindTarget();
     if (!IsValid(Target))
     {
+        return;
+    }
+
+    if (AttackStyle == ETowerAttackStyle::Magic)
+    {
+        if (StartMagicLaser(*Target))
+        {
+            if (UT10TowerFeedbackSubsystem* Feedback = GetWorld()->GetSubsystem<UT10TowerFeedbackSubsystem>())
+            {
+                Feedback->PlayTowerAttackSound(AttackStyle, GetClass()->GetFName());
+            }
+        }
         return;
     }
 
@@ -176,8 +199,24 @@ void ATowerBase::TryAttack()
     Projectile->ConfigureAttackVisuals(ProjectileSpeedScale, AttackVisualTier, bSandAttack, AttackProjectileSprite);
     Projectile->InitializeSlow(SlowRatio, SlowDuration, SlowChance);
     Projectile->InitializeBurn(BurnDamagePerSecond, BurnDuration, BurnChance);
+    static const FName FireTower(TEXT("FireTower_C"));
+    static const FName IceTower(TEXT("IceTower_C"));
+    static const FName LightningTower(TEXT("ElecTower_C"));
+    const FName TowerClass = GetClass()->GetFName();
+    if (TowerClass == FireTower || TowerClass == IceTower)
+    {
+        Projectile->SetImpact(ETowerImpact::Area);
+    }
+    else if (TowerClass == LightningTower)
+    {
+        Projectile->SetImpact(ETowerImpact::LightningChain);
+    }
     Projectile->FinishSpawning(SpawnTransform);
     PlayAttackVisuals();
+    if (UT10TowerFeedbackSubsystem* Feedback = GetWorld()->GetSubsystem<UT10TowerFeedbackSubsystem>())
+    {
+        Feedback->PlayTowerAttackSound(AttackStyle, GetClass()->GetFName());
+    }
 }
 
 AEnemy* ATowerBase::FindTarget() const
@@ -291,11 +330,16 @@ void ATowerBase::ConfirmPlacement()
     }
 }
 
+bool ATowerBase::IsTemporarySandCastle() const
+{
+    return GetOwner() && GetOwner()->IsA<ATowerSandWall>();
+}
+
 bool ATowerBase::CanSell() const
 {
     UWorld* World = GetWorld();
     const AT10GameStateBase* GameState = World ? World->GetGameState<AT10GameStateBase>() : nullptr;
-    return HasAuthority() && bIsPlaced && !IsHidden() && !IsActorBeingDestroyed() &&
+    return HasAuthority() && bIsPlaced && !IsTemporarySandCastle() && !IsHidden() && !IsActorBeingDestroyed() &&
         GameState && !World->IsPaused() && GameState->CanSummon() &&
         GameState->GetMana() <= AT10GameStateBase::MaxMana - ATowerSummoner::SellManaRefund;
 }
@@ -352,7 +396,7 @@ UPrimitiveComponent* ATowerBase::GetTowerVisual() const
 
 bool ATowerBase::CanRelocate(int32 CurrentWave) const
 {
-    return bIsPlaced && !IsActorBeingDestroyed() && CurrentWave >= NextRelocationWave;
+    return bIsPlaced && !IsTemporarySandCastle() && !IsActorBeingDestroyed() && CurrentWave >= NextRelocationWave;
 }
 
 bool ATowerBase::TryRelocate(const FVector& Destination, int32 CurrentWave, ATowerBase* SwapTower)
@@ -482,6 +526,13 @@ TArray<AEnemy*> ATowerBase::GetEnemiesInRange() const
 void ATowerBase::EndPlay(
     const EEndPlayReason::Type EndPlayReason)
 {
+    if (EndPlayReason == EEndPlayReason::Destroyed)
+    {
+        if (ATowerSandWall* Wall = ActiveSandWall.Get(); Wall && Wall->GetOwner() == this)
+        {
+            Wall->Destroy();
+        }
+    }
     GetWorldTimerManager().ClearTimer(AttackTimerHandle);
     if (UT10AugmentSubsystem* Augments = GetWorld()->GetSubsystem<UT10AugmentSubsystem>())
     {
@@ -555,6 +606,14 @@ void ATowerBase::Tick(float DeltaSeconds)
     if (bIsPlaced)
     {
         FaceCamera();
-        UpdateAttackVisuals(DeltaSeconds);
+        if (AttackStyle == ETowerAttackStyle::Magic)
+        {
+            UpdateMagicLaser(DeltaSeconds);
+        }
+        else
+        {
+            UpdateAttackVisuals(DeltaSeconds);
+        }
+        UpdateSandDefense(DeltaSeconds);
     }
 }

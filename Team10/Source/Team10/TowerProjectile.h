@@ -10,6 +10,8 @@ class USceneComponent;
 class UPaperSprite;
 class UPaperSpriteComponent;
 
+enum class ETowerImpact : uint8 { SingleTarget, Area, LightningChain };
+
 UCLASS()
 class TEAM10_API ATowerProjectile : public AActor
 {
@@ -24,11 +26,13 @@ public:
         AController* InDamageInstigator);
 
     void ConfigureAttackVisuals(float SpeedScale, int32 VisualTier, bool bSandArc, UPaperSprite* Variant);
-    void ApplyAttackSprite(UPaperSpriteComponent& Destination, UPaperSprite* Variant, int32 VisualTier, bool bSandArc) const;
+    void ApplyAttackSprite(UPaperSpriteComponent& Destination, UPaperSprite* Variant, int32 VisualTier,
+        bool bSandArc) const;
     UPaperSpriteComponent* GetVisualSprite() const { return Sprite.Get(); }
 
     void InitializeSlow(float InRatio, float InDuration, float InChance);
     void InitializeBurn(float InDamagePerSecond, float InDuration, float InChance);
+    void SetImpact(ETowerImpact InImpact) { Impact = InImpact; }
 
 protected:
     virtual void BeginPlay() override;
@@ -50,10 +54,15 @@ protected:
 private:
     void FaceDirection(const FVector& Direction);
     void HitTarget();
+    void ApplyImpact(AEnemy& Enemy);
+    void ShowAreaImpact(const FVector& Center) const;
+    void PrepareLightningChain(const AEnemy& PrimaryTarget);
+    void TickLightningChain(float DeltaTime);
 
     TWeakObjectPtr<AEnemy> Target;
     TWeakObjectPtr<AController> DamageInstigator;
     float Damage = 0.0f;
+    ETowerImpact Impact = ETowerImpact::SingleTarget;
     float SlowRatio = 0.0f;
     float SlowDuration = 0.0f;
     float SlowChance = 0.0f;
@@ -69,4 +78,8 @@ private:
     int32 AttackVisualTier = 1;
     bool bUseSandArc = false;
     bool bHasHit = false;
+    TArray<TWeakObjectPtr<AEnemy>, TInlineAllocator<4>> ChainTargets;
+    FVector ChainHopStart = FVector::ZeroVector;
+    float ChainHopElapsed = 0.0f;
+    int32 ChainTargetIndex = 0;
 };

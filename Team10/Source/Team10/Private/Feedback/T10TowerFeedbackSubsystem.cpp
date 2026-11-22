@@ -398,7 +398,7 @@ FText UT10TowerFeedbackSubsystem::GetStarName(int32 Star)
 void UT10TowerFeedbackSubsystem::HandleActorSpawned(AActor* SpawnedActor)
 {
 	// 스폰 직후에는 등급과 위치가 아직 정해지지 않았으므로 다음 Tick에서 확인
-	if (ATowerBase* Tower = Cast<ATowerBase>(SpawnedActor))
+	if (ATowerBase* Tower = Cast<ATowerBase>(SpawnedActor); Tower && !Tower->IsTemporarySandCastle())
 	{
 		SpawnedTowers.Add(Tower);
 	}
@@ -805,13 +805,123 @@ void UT10TowerFeedbackSubsystem::PlaySound(ET10TowerFeedbackEvent Event, int32 S
 		Pcm = &ToneCache.Add(ToneKey, RenderTones(Tones));
 	}
 
+	PlayPcm(*Pcm, Volume);
+}
+
+enum class UT10TowerFeedbackSubsystem::ECombatSound : uint8
+{
+	Hit, Archer, Magician, Castle, Fire, Ice, Lightning, Wind
+};
+
+void UT10TowerFeedbackSubsystem::PlayEnemyHitSound()
+{
+	PlayCombatSound(ECombatSound::Hit);
+}
+
+void UT10TowerFeedbackSubsystem::PlayTowerAttackSound(ETowerAttackStyle Style, FName TowerClass)
+{
+	static const TMap<FName, ECombatSound> TowerSounds = {
+		{TEXT("NormalAcherTower_C"), ECombatSound::Archer},
+		{TEXT("RareArcherTower_C"), ECombatSound::Archer},
+		{TEXT("EpicArcherTower_C"), ECombatSound::Archer},
+		{TEXT("NormalMagicianTower_C"), ECombatSound::Magician},
+		{TEXT("RareMagicianTower_C"), ECombatSound::Magician},
+		{TEXT("EpicMagicianTower_C"), ECombatSound::Magician},
+		{TEXT("NormalCastle_C"), ECombatSound::Castle},
+		{TEXT("RareCastle_C"), ECombatSound::Castle},
+		{TEXT("EpicCastle_C"), ECombatSound::Castle},
+		{TEXT("FireTower_C"), ECombatSound::Fire},
+		{TEXT("IceTower_C"), ECombatSound::Ice},
+		{TEXT("ElecTower_C"), ECombatSound::Lightning},
+		{TEXT("WindTower_C"), ECombatSound::Wind}
+	};
+	if (const ECombatSound* Sound = TowerSounds.Find(TowerClass))
+	{
+		PlayCombatSound(*Sound);
+		return;
+	}
+
+	switch (Style)
+	{
+	case ETowerAttackStyle::Crossbow: PlayCombatSound(ECombatSound::Archer); break;
+	case ETowerAttackStyle::Magic: PlayCombatSound(ECombatSound::Magician); break;
+	case ETowerAttackStyle::Sand:
+	case ETowerAttackStyle::Generic: PlayCombatSound(ECombatSound::Castle); break;
+	}
+}
+
+void UT10TowerFeedbackSubsystem::PlayCombatSound(ECombatSound Sound)
+{
+	UWorld* World = GetWorld();
+	if (!World || !World->AllowAudioPlayback())
+	{
+		return;
+	}
+
+	const bool bHit = Sound == ECombatSound::Hit;
+	const double Now = World->GetRealTimeSeconds();
+	if (const double* Previous = LastCombatSoundTime.Find(Sound);
+		Previous && Now - *Previous < (bHit ? 0.035 : 0.055))
+	{
+		return;
+	}
+	LastCombatSoundTime.Add(Sound, Now);
+
+	const FName ToneKey(*FString::Printf(TEXT("Combat_%d"), static_cast<int32>(Sound)));
+	const TArray<int16>* Pcm = ToneCache.Find(ToneKey);
+	if (!Pcm)
+	{
+		TArray<FTone> Tones;
+		switch (Sound)
+		{
+		case ECombatSound::Hit:
+			Tones = {{0.0f, 1850.0f, 0.024f, 0.37f, 850.0f}, {0.0f, 0.0f, 0.018f, 0.22f, 0.0f, true}};
+			break;
+		case ECombatSound::Archer:
+			Tones = {{0.0f, 680.0f, 0.048f, 0.38f, 250.0f}, {0.011f, 0.0f, 0.075f, 0.36f, 0.0f, true}};
+			break;
+		case ECombatSound::Magician:
+			Tones = {{0.0f, 490.0f, 0.13f, 0.46f, 900.0f}, {0.030f, 1318.5f, 0.10f, 0.23f}};
+			break;
+		case ECombatSound::Castle:
+			Tones = {{0.0f, 145.0f, 0.13f, 0.59f, 58.0f}, {0.012f, 0.0f, 0.065f, 0.28f, 0.0f, true}};
+			break;
+		case ECombatSound::Fire:
+			Tones = {{0.0f, 0.0f, 0.16f, 0.36f, 0.0f, true}, {0.0f, 360.0f, 0.17f, 0.44f, 95.0f},
+				{0.050f, 0.0f, 0.05f, 0.20f, 0.0f, true}};
+			break;
+		case ECombatSound::Ice:
+			Tones = {{0.0f, 1046.5f, 0.14f, 0.40f}, {0.021f, 1568.0f, 0.14f, 0.34f},
+				{0.044f, 2093.0f, 0.12f, 0.16f}};
+			break;
+		case ECombatSound::Lightning:
+			Tones = {{0.0f, 2200.0f, 0.042f, 0.39f, 260.0f}, {0.024f, 160.0f, 0.10f, 0.49f, 73.0f},
+				{0.049f, 0.0f, 0.032f, 0.28f, 0.0f, true}};
+			break;
+		case ECombatSound::Wind:
+			Tones = {{0.0f, 380.0f, 0.17f, 0.26f, 940.0f}, {0.020f, 0.0f, 0.16f, 0.39f, 0.0f, true},
+				{0.056f, 1140.0f, 0.096f, 0.18f, 490.0f}};
+			break;
+		}
+		Pcm = &ToneCache.Add(ToneKey, RenderTones(Tones));
+	}
+	PlayPcm(*Pcm, bHit ? 0.26f : 0.45f);
+}
+
+void UT10TowerFeedbackSubsystem::PlayPcm(const TArray<int16>& Pcm, float Volume)
+{
+	UWorld* World = GetWorld();
+	if (!World || Pcm.IsEmpty())
+	{
+		return;
+	}
 	USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>(this);
 	Wave->SetSampleRate(SampleRate);
 	Wave->NumChannels = 1;
-	Wave->Duration = static_cast<float>(Pcm->Num()) / SampleRate;
+	Wave->Duration = static_cast<float>(Pcm.Num()) / SampleRate;
 	Wave->SoundGroup = SOUNDGROUP_Default;
 	Wave->bLooping = false;
-	Wave->QueueAudio(reinterpret_cast<const uint8*>(Pcm->GetData()), Pcm->Num() * sizeof(int16));
+	Wave->QueueAudio(reinterpret_cast<const uint8*>(Pcm.GetData()), Pcm.Num() * sizeof(int16));
 
 	UAudioComponent* AudioComponent = UGameplayStatics::SpawnSound2D(World, Wave, Volume);
 	if (!AudioComponent)

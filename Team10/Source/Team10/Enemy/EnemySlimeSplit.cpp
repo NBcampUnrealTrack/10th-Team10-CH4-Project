@@ -54,7 +54,8 @@ int32 AEnemy::SpawnSlimeChildren()
     {
         return 0;
     }
-    const float LastSpawnDistance = PathLength - FMath::Min(100.0f, PathLength * 0.2f);
+    const float PathSpawnLimit = PathLength - FMath::Min(100.0f, PathLength * 0.2f);
+    const float LastSpawnDistance = Path->LimitMovement(DistanceAlongPath, PathSpawnLimit);
 
     static const TSoftClassPtr<AEnemy> SlimeClass(FSoftObjectPath(TEXT("/Game/Enemy/BP/Slime.Slime_C")));
     static const TSoftClassPtr<AEnemy> EliteClass(FSoftObjectPath(TEXT("/Game/Enemy/BP/Elite_Slime.Elite_Slime_C")));

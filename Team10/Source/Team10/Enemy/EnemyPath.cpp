@@ -12,5 +12,24 @@ AEnemyPath::AEnemyPath()
 	SetRootComponent(Spline);
 }
 
+void AEnemyPath::AddSandBlocker(AActor& Wall, float Distance)
+{
+    SandBlockers.Add(&Wall, Distance);
+}
 
+void AEnemyPath::RemoveSandBlocker(AActor& Wall)
+{
+    SandBlockers.Remove(&Wall);
+}
 
+float AEnemyPath::LimitMovement(float CurrentDistance, float DesiredDistance) const
+{
+    for (const auto& Blocker : SandBlockers)
+    {
+        if (Blocker.Key.IsValid() && Blocker.Value >= CurrentDistance && Blocker.Value < DesiredDistance)
+        {
+            DesiredDistance = Blocker.Value;
+        }
+    }
+    return DesiredDistance;
+}

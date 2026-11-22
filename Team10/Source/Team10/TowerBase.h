@@ -7,6 +7,8 @@
 #include "TowerBase.generated.h"
 
 class AEnemy;
+class AEnemyPath;
+class ATowerSandWall;
 class ATowerProjectile;
 class USceneComponent;
 class UPaperSprite;
@@ -16,6 +18,7 @@ class UPrimitiveComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UWidgetComponent;
+class SProgressBar;
 class UPointLightComponent;
 
 UENUM(BlueprintType)
@@ -32,6 +35,8 @@ class TEAM10_API ATowerBase : public AActor
 {
     GENERATED_BODY()
 
+    friend class ATowerSandWall;
+
 public:
     ATowerBase();
     virtual void Tick(float DeltaSeconds) override;
@@ -46,6 +51,7 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "Tower|Placement")
     bool IsPlaced() const { return bIsPlaced; }
+    bool IsTemporarySandCastle() const;
 
     FText GetTowerDisplayName() const;
     int32 GetTowerStar() const;
@@ -196,14 +202,33 @@ private:
     FVector GetLaunchLocation() const;
     void AimAttackLauncher(const AEnemy& Target, float DeltaSeconds);
     void PlayAttackVisuals();
+    void UpdateSandDefense(float DeltaSeconds);
+    AEnemyPath* FindSandWallSite(float& OutDistance) const;
+    ATowerSandWall* SpawnSandWall(AEnemyPath& Path, float Distance, float BonusLifetime);
+    TWeakObjectPtr<ATowerSandWall> ActiveSandWall;
+    float SandWallCharge = 0.0f;
+    UPROPERTY(Transient)
+    float DisplayedSandCharge = 0.0f;
+    void UpdateSandChargeGauge(float DeltaSeconds = 0.0f);
+    UPROPERTY(VisibleAnywhere, Category = "Tower|Sand Defense")
+    TObjectPtr<UWidgetComponent> SandChargeGauge;
+    FVector SandChargeGaugeOffset = FVector::ZeroVector;
+    TSharedPtr<SProgressBar> SandChargeProgress;
 
     TWeakObjectPtr<AEnemy> VisualAttackTarget;
-    FVector AttackPreviewScale = FVector::OneVector;
     int32 NextLoadedProjectile = 0;
     float LoadedProjectileRadius = 0.0f;
     double LoadedProjectileHeightStep = 0.0;
     double LastAttackVisualTime = -1.0;
-    double ChargeStartTime = -1.0;
+    bool StartMagicLaser(const AEnemy& Target);
+    void UpdateMagicLaser(float DeltaSeconds);
+    FVector GetMagicLaserOrigin() const;
+    void SweepMagicLaser(const FVector& Start, const FVector& End);
+    TArray<FVector> MagicLaserRoute;
+    TSet<TWeakObjectPtr<AEnemy>> MagicLaserHits;
+    int32 MagicLaserIndex = 0;
+    FVector MagicLaserPosition = FVector::ZeroVector;
+    double MagicLaserGroundOffset = 0.0;
     double NextAimUpdate = 0.0;
 
     void TryAttack();

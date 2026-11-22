@@ -159,7 +159,7 @@ bool ATowerSummoner::CanResummonTower(const ATowerBase& Tower) const
     const AT10GameStateBase* GameState = World ? World->GetGameState<AT10GameStateBase>() : nullptr;
     const int32 Star = GetTowerStar(Tower);
     return !bSummoning && !IsActorBeingDestroyed() && IsValid(&Tower) && !Tower.IsActorBeingDestroyed() &&
-        Tower.GetWorld() == World && Tower.IsPlaced() && !Tower.IsHidden() && GameState &&
+        Tower.GetWorld() == World && Tower.IsPlaced() && !Tower.IsTemporarySandCastle() && !Tower.IsHidden() && GameState &&
         GameState->CanSummon() && !World->IsPaused() && Star >= LowestTowerStar && Star < HighestTowerStar &&
         HasUsableTowerPools();
 }

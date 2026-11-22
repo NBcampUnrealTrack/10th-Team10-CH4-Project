@@ -14,7 +14,13 @@ class TEAM10_API AEnemyPath : public AActor
 
 public:
     AEnemyPath();
+    void AddSandBlocker(AActor& Wall, float Distance);
+    void RemoveSandBlocker(AActor& Wall);
+    float LimitMovement(float CurrentDistance, float DesiredDistance) const;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Path")
     TObjectPtr<USplineComponent> Spline;
+
+private:
+    TMap<TWeakObjectPtr<AActor>, float> SandBlockers;
 };
