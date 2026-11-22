@@ -96,9 +96,52 @@ void UT10AugmentSelectWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 	Super::NativeTick(MyGeometry, InDeltaTime);
 	for (int32 Index = 0; Index < OptionButtons.Num(); ++Index)
 	{
+		FCardAnimation& Animation = CardAnimations[Index];
+		UOverlay* Visual = CardVisuals[Index];
+		UBorder* Transition = CardTransitions[Index];
+		if (Animation.BurnTime >= 0.0f)
+		{
+			Animation.BurnTime += InDeltaTime;
+			const float Burn = FMath::Clamp(Animation.BurnTime / 0.28f, 0.0f, 1.0f);
+			Visual->SetRenderTransformPivot(FVector2D(0.5, 0.0));
+			Visual->SetRenderScale(FVector2D(1.0, 1.0 - 0.90 * Burn));
+			Visual->SetRenderOpacity(1.0f - 0.78f * Burn);
+			Transition->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.22f, 0.055f, 0.012f, 0.88f), 9.0f,
+				FLinearColor(1.0f, 0.34f, 0.055f), 4.0f));
+			Transition->SetRenderOpacity(Burn);
+			if (Burn >= 1.0f)
+			{
+				Animation.BurnTime = -1.0f;
+				Animation.RevealTime = 0.0f;
+				Animation.bDrop = true;
+				if (UWorld* World = GetWorld())
+				{
+					if (UT10AugmentSubsystem* Subsystem = World->GetSubsystem<UT10AugmentSubsystem>())
+					{
+						Subsystem->RefreshOption(Index);
+						RefreshButtons[Index]->SetIsEnabled(SelectedOption == INDEX_NONE && Subsystem->CanRefreshOption(Index));
+					}
+				}
+			}
+			continue;
+		}
+		if (Animation.RevealTime < 0.38f)
+		{
+			Animation.RevealTime = FMath::Min(0.38f, Animation.RevealTime + InDeltaTime);
+			const float Progress = FMath::Clamp(Animation.RevealTime / 0.38f, 0.0f, 1.0f);
+			const float Width = FMath::Max(0.04f, FMath::Abs(FMath::Cos(PI * Progress)));
+			Visual->SetRenderTransformPivot(FVector2D(0.5, 0.5));
+			Visual->SetRenderScale(FVector2D(Width, 1.0));
+			Visual->SetRenderOpacity(Animation.RevealTime <= 0.0f ? 0.0f : 1.0f);
+			const float DropOffset = Animation.bDrop ? -38.0f * FMath::Square(1.0f - Progress) : 0.0f;
+			Visual->SetRenderTranslation(FVector2D(0, DropOffset));
+			Transition->SetBrush(FSlateRoundedBoxBrush(CardBlack, 14.0f, AugmentGold, 3.0f));
+			Transition->SetRenderOpacity(Progress < 0.5f ? 1.0f : 0.0f);
+			continue;
+		}
+
 		const bool bSelected = SelectedOption == Index;
 		const bool bHovered = SelectedOption == INDEX_NONE && OptionButtons[Index]->IsHovered();
-		UOverlay* Visual = CardVisuals[Index];
 		const float Scale = Visual->GetRenderTransform().Scale.X;
 		const float Target = bSelected ? 1.12f : (bHovered ? 1.07f : 1.0f);
 		const float Next = FMath::FInterpTo(Scale, Target, InDeltaTime, 14.0f);
@@ -114,6 +157,11 @@ void UT10AugmentSelectWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 
 void UT10AugmentSelectWidget::FadeIn()
 {
+	for (int32 Index = 0; Index < CardAnimations.Num(); ++Index)
+	{
+		CardAnimations[Index].RevealTime = -0.07f * Index;
+		CardVisuals[Index]->SetRenderOpacity(0.0f);
+	}
 	SetRenderOpacity(0.0f);
 	FadeTo(1.0f, 0.55f, FSimpleDelegate());
 }
@@ -154,7 +202,8 @@ void UT10AugmentSelectWidget::SetupOptions(const TArray<FT10AugmentData>& InOpti
 
 		// 버튼을 감싼 카드까지 숨겨야 빈 자리가 남지 않음
 		OptionColumns[Index]->SetVisibility(bHasOption ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-		RefreshButtons[Index]->SetIsEnabled(Subsystem && Subsystem->CanRefreshOption(Index));
+		RefreshButtons[Index]->SetIsEnabled(SelectedOption == INDEX_NONE && CardAnimations[Index].BurnTime < 0.0f &&
+			Subsystem && Subsystem->CanRefreshOption(Index));
 
 		if (!bHasOption)
 		{
@@ -198,7 +247,8 @@ FLinearColor UT10AugmentSelectWidget::GetGroupColor(ET10AugmentGroup Group)
 void UT10AugmentSelectWidget::SelectOption(int32 OptionIndex)
 {
 	if (SelectedOption != INDEX_NONE || !OptionButtons.IsValidIndex(OptionIndex) ||
-		OptionColumns[OptionIndex]->GetVisibility() == ESlateVisibility::Collapsed)
+		OptionColumns[OptionIndex]->GetVisibility() == ESlateVisibility::Collapsed ||
+		CardAnimations[OptionIndex].BurnTime >= 0.0f || CardAnimations[OptionIndex].RevealTime < 0.38f)
 	{
 		return;
 	}
@@ -302,6 +352,14 @@ void UT10AugmentSelectWidget::BuildSelectionLayout()
 		ButtonSlot->SetVerticalAlignment(VAlign_Fill);
 		CardVisuals.Add(Visual);
 		CardGlows.Add(Glow);
+		CardAnimations.AddDefaulted();
+		UBorder* Transition = WidgetTree->ConstructWidget<UBorder>();
+		Transition->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Transition->SetRenderOpacity(0.0f);
+		UOverlaySlot* TransitionSlot = Visual->AddChildToOverlay(Transition);
+		TransitionSlot->SetHorizontalAlignment(HAlign_Fill);
+		TransitionSlot->SetVerticalAlignment(VAlign_Fill);
+		CardTransitions.Add(Transition);
 
 		UVerticalBox* CardContent = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		UBorder* InnerFrame = WidgetTree->ConstructWidget<UBorder>();
@@ -386,15 +444,18 @@ UTextBlock* UT10AugmentSelectWidget::CreateText(const FText& InText, int32 FontS
 
 void UT10AugmentSelectWidget::RefreshOption(int32 OptionIndex)
 {
-	if (SelectedOption != INDEX_NONE)
+	if (SelectedOption != INDEX_NONE || !CardAnimations.IsValidIndex(OptionIndex) ||
+		CardAnimations[OptionIndex].BurnTime >= 0.0f || CardAnimations[OptionIndex].RevealTime < 0.38f)
 	{
 		return;
 	}
 
 	UWorld* World = GetWorld();
-	if (UT10AugmentSubsystem* Subsystem = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr)
+	const UT10AugmentSubsystem* Subsystem = World ? World->GetSubsystem<UT10AugmentSubsystem>() : nullptr;
+	if (Subsystem && Subsystem->CanRefreshOption(OptionIndex))
 	{
-		Subsystem->RefreshOption(OptionIndex);
+		CardAnimations[OptionIndex].BurnTime = 0.0f;
+		RefreshButtons[OptionIndex]->SetIsEnabled(false);
 	}
 }
 

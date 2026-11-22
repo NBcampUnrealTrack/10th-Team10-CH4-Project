@@ -1,4 +1,5 @@
 #include "GameInstance/T10GameInstance.h"
+#include "AudioDevice.h"
 #include "GameInstance/T10StageProgressSave.h"
 
 #include "Engine/Engine.h"
@@ -96,6 +97,18 @@ void UT10GameInstance::Shutdown()
 	}
 	RemoveTransitionOverlay();
 	Super::Shutdown();
+}
+
+void UT10GameInstance::SetMasterVolume(float Value)
+{
+	MasterVolume = FMath::Clamp(Value, 0.0f, 1.0f);
+	if (UWorld* World = GetWorld())
+	{
+		if (FAudioDeviceHandle Device = World->GetAudioDevice(); Device.IsValid())
+		{
+			Device->SetTransientPrimaryVolume(MasterVolume);
+		}
+	}
 }
 
 void UT10GameInstance::RevealMenu()

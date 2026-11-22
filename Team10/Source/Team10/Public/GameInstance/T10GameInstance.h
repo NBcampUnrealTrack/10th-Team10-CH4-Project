@@ -21,6 +21,8 @@ public:
 	virtual void Init() override;
 	virtual void Shutdown() override;
 
+	float GetMasterVolume() const { return MasterVolume; }
+	void SetMasterVolume(float Value);
 	void RevealMenu();
 	void FadeBetweenMenus(TFunction<void()> SwapMenu);
 	bool IsStageEntryPending() const;
@@ -82,6 +84,7 @@ private:
 	FName PendingLevel = NAME_None;
 	FTSTicker::FDelegateHandle TransitionTicker;
 	EScreenTransition ScreenTransition = EScreenTransition::Idle;
+	float MasterVolume = 1.0f;
 	float TransitionElapsed = 0.0f;
 	int32 ShaderIdleFrames = 0;
 	bool bStageVisualsQueued = false;

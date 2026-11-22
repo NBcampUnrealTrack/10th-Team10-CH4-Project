@@ -6,6 +6,7 @@
 #include "Augment/T10AugmentTypes.h"
 #include "T10AugmentSelectWidget.generated.h"
 
+class UBorder;
 class UButton;
 class UTextBlock;
 class UOverlay;
@@ -63,6 +64,18 @@ private:
 
 	FTSTicker::FDelegateHandle FadeTicker;
 	int32 SelectedOption = INDEX_NONE;
+
+	struct FCardAnimation
+	{
+		float RevealTime = 1.0f;
+		float BurnTime = -1.0f;
+		bool bDrop = false;
+	};
+
+	TArray<FCardAnimation> CardAnimations;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UBorder>> CardTransitions;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UOverlay>> CardVisuals;

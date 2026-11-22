@@ -67,7 +67,7 @@ namespace
 			];
 	}
 
-	TSharedRef<SWidget> MakeTowerValue(TAttribute<FText> Value, EHorizontalAlignment Alignment)
+	TSharedRef<SWidget> MakeTowerValue(TAttribute<FText> Value, EHorizontalAlignment Alignment, const FLinearColor& Color = Cream)
 	{
 		return SNew(SScaleBox)
 			.Stretch(EStretch::ScaleToFit)
@@ -76,7 +76,7 @@ namespace
 			.VAlign(VAlign_Center)
 			[
 				SNew(STextBlock).Text(MoveTemp(Value))
-					.Font(T10UIFont::Make(13)).ColorAndOpacity(Cream)
+					.Font(T10UIFont::Make(13)).ColorAndOpacity(Color)
 			];
 	}
 
@@ -248,9 +248,14 @@ void UT10HUDWidget::ShowTowerInfo(ATowerBase& Tower)
 				[
 					MakeTowerPortrait(Portrait, Sprite ? Sprite->GetSprite() : nullptr)
 				]
-				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(31, 164, 134, 22))
+				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(31, 153, 134, 22))
 				[
-					MakeTowerValue(TAttribute<FText>(Tower.GetTowerDisplayName()), HAlign_Center)
+					MakeTowerValue(Tower.GetTowerDisplayName(), HAlign_Center, Tower.GetTowerGradeColor())
+				]
+				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(31, 175, 134, 17))
+				[
+					MakeTowerValue(FText::Format(LOCTEXT("TowerStar", "{0}성"), FText::AsNumber(Tower.GetTowerStar())),
+						HAlign_Center, Tower.GetTowerGradeColor())
 				]
 				+ SConstraintCanvas::Slot().Alignment(FVector2D::ZeroVector).Offset(FMargin(294, 61, 69, 41))
 				[

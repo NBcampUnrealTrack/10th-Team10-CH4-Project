@@ -7,6 +7,8 @@
 #include "T10GameModeBase.generated.h"
 
 class ATargetPoint;
+class UAudioComponent;
+class USoundWave;
 class UParticleSystem;
 class UParticleSystemComponent;
 
@@ -47,6 +49,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "T10|Enemy")
 	void NotifyEnemySpawned();
 	void NotifyWaveEnemiesScheduled(int64 Count);
+	void UpdateWaveMusic(bool bContainsBoss);
 
 	UFUNCTION(BlueprintCallable, Category = "T10|Enemy")
 	void NotifySpawnFinished();
@@ -67,6 +70,29 @@ private:
 private:
 	friend class UT10GameInstance;
 	void StartStagePhase();
+	void PlayStageMusic(USoundWave* Track);
+	void StopStageMusic();
+	void PlayStageResult(USoundWave* Sound);
+
+	UPROPERTY()
+	TObjectPtr<USoundWave> BattleMusic;
+
+	UPROPERTY()
+	TObjectPtr<USoundWave> MidBossMusic;
+
+	UPROPERTY()
+	TObjectPtr<USoundWave> ClearSound;
+
+	UPROPERTY()
+	TObjectPtr<USoundWave> DefeatSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> StageMusicComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundWave> CurrentMusic;
+
+
 	void CheckWaveClear();
 	void HandleWaveCleared();
 	bool IsAugmentWave(int32 Wave) const;

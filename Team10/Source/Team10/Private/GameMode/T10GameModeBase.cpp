@@ -1,5 +1,7 @@
 #include "GameMode/T10GameModeBase.h"
 #include "Components/LightComponent.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundWave.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
@@ -186,6 +188,19 @@ AT10GameModeBase::AT10GameModeBase()
 	static ConstructorHelpers::FObjectFinder<UParticleSystem> FireflyEffect(
 		TEXT("/Game/Realistic_Starter_VFX_Pack_Vol2/Particles/Environment/P_Fireflies.P_Fireflies"));
 	NightFireflyEffect = FireflyEffect.Object;
+
+	static ConstructorHelpers::FObjectFinder<USoundWave> Battle(
+		TEXT("/Game/Team10/Audio/BGM_StageBattle.BGM_StageBattle"));
+	static ConstructorHelpers::FObjectFinder<USoundWave> MidBoss(
+		TEXT("/Game/Team10/Audio/BGM_MidBoss.BGM_MidBoss"));
+	static ConstructorHelpers::FObjectFinder<USoundWave> Clear(
+		TEXT("/Game/Team10/Audio/SFX_StageClear.SFX_StageClear"));
+	static ConstructorHelpers::FObjectFinder<USoundWave> Defeat(
+		TEXT("/Game/Team10/Audio/SFX_GameOver.SFX_GameOver"));
+	BattleMusic = Battle.Object;
+	MidBossMusic = MidBoss.Object;
+	ClearSound = Clear.Object;
+	DefeatSound = Defeat.Object;
 }
 
 void AT10GameModeBase::BeginPlay()
@@ -226,6 +241,7 @@ void AT10GameModeBase::StartStagePhase()
 
 void AT10GameModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	StopStageMusic();
 	GetWorldTimerManager().ClearTimer(AutoWaveStartTimerHandle);
 	GetWorldTimerManager().ClearTimer(ManaRegenTimerHandle);
 	GetWorldTimerManager().ClearTimer(NightPlacementGlowTimerHandle);
@@ -260,6 +276,65 @@ void AT10GameModeBase::CompleteAugmentSelect()
 	}
 
 	GS->SetPhase(ET10GamePhase::Preparing);
+}
+
+void AT10GameModeBase::UpdateWaveMusic(bool bContainsBoss)
+{
+	const AT10GameStateBase* State = GetGameState<AT10GameStateBase>();
+	if (!State || State->GetPhase() != ET10GamePhase::InWave)
+	{
+		return;
+	}
+
+	const int32 Wave = State->GetCurrentWave();
+	const bool bBossWave = bContainsBoss && (Wave == 15 || Wave == 30);
+	PlayStageMusic(bBossWave && MidBossMusic ? MidBossMusic.Get() : BattleMusic.Get());
+}
+
+void AT10GameModeBase::PlayStageMusic(USoundWave* Track)
+{
+	if (!Track || (CurrentMusic == Track && IsValid(StageMusicComponent) && StageMusicComponent->IsPlaying()))
+	{
+		return;
+	}
+
+	UAudioComponent* Next = UGameplayStatics::CreateSound2D(this, Track);
+	if (!Next)
+	{
+		return;
+	}
+
+	if (IsValid(StageMusicComponent))
+	{
+		StageMusicComponent->FadeOut(0.45f, 0.0f);
+	}
+	Track->bLooping = true;
+	Next->bIsUISound = false;
+	Next->FadeIn(0.45f, 0.36f);
+	CurrentMusic = Track;
+	StageMusicComponent = Next;
+	UE_LOG(LogTemp, Log, TEXT("Stage music: %s"), *GetNameSafe(Track));
+}
+
+void AT10GameModeBase::StopStageMusic()
+{
+	if (IsValid(StageMusicComponent))
+	{
+		StageMusicComponent->Stop();
+	}
+	StageMusicComponent = nullptr;
+	CurrentMusic = nullptr;
+}
+
+void AT10GameModeBase::PlayStageResult(USoundWave* Sound)
+{
+	StopStageMusic();
+	if (UAudioComponent* Result = UGameplayStatics::CreateSound2D(this, Sound, 0.55f))
+	{
+		Result->bIsUISound = true;
+		Result->Play();
+		UE_LOG(LogTemp, Log, TEXT("Stage result audio: %s"), *GetNameSafe(Sound));
+	}
 }
 
 void AT10GameModeBase::NotifyEnemySpawned()
@@ -535,6 +610,7 @@ void AT10GameModeBase::HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase 
 	GetWorldTimerManager().ClearTimer(AutoWaveStartTimerHandle);
 	if (NewPhase == ET10GamePhase::Preparing)
 	{
+		PlayStageMusic(BattleMusic);
 		// Defer the transition so all phase listeners finish before InWave fires.
 		GetWorldTimerManager().SetTimer(
 			AutoWaveStartTimerHandle, this, &AT10GameModeBase::RequestStartWave,
@@ -563,6 +639,7 @@ void AT10GameModeBase::HandlePhaseChanged(ET10GamePhase NewPhase, ET10GamePhase 
 
 	if (IsGameResultPhase(NewPhase))
 	{
+		PlayStageResult(NewPhase == ET10GamePhase::Victory ? ClearSound : DefeatSound);
 		UWorld* World = GetWorld();
 		if (APlayerController* Player = World->GetFirstPlayerController())
 		{

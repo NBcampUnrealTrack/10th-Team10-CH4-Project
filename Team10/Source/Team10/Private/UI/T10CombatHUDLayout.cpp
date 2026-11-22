@@ -20,6 +20,8 @@
 #include "Components/ScaleBox.h"
 #include "Components/ScrollBox.h"
 #include "Components/SizeBox.h"
+#include "Components/Slider.h"
+#include "GameMode/T10GameModeBase.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -109,6 +111,36 @@ namespace
 
 	private:
 		EStatPlateSide Side = EStatPlateSide::Center;
+	};
+
+	class SHUDGearIcon final : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SHUDGearIcon) {}
+		SLATE_END_ARGS()
+		void Construct(const FArguments&) {}
+		FVector2D ComputeDesiredSize(float) const override { return FVector2D(36, 36); }
+
+		int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
+			FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool) const override
+		{
+			const FVector2f Center = FVector2f(Geometry.GetLocalSize()) * 0.5f;
+			TArray<FVector2f> Cog;
+			TArray<FVector2f> Hole;
+			for (int32 Index = 0; Index <= 32; ++Index)
+			{
+				const float Angle = Index * (2.0f * PI / 32.0f);
+				const FVector2f Direction(FMath::Cos(Angle), FMath::Sin(Angle));
+				const float Radius = Index % 4 == 1 || Index % 4 == 2 ? 15.0f : 11.5f;
+				Cog.Add(Center + Direction * Radius);
+				Hole.Add(Center + Direction * 5.0f);
+			}
+			FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), MoveTemp(Cog),
+				ESlateDrawEffect::None, TextColor, true, 3.0f);
+			FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), MoveTemp(Hole),
+				ESlateDrawEffect::None, TextColor, true, 2.5f);
+			return Layer;
+		}
 	};
 
 	class SSummonSeal final : public SLeafWidget
@@ -325,7 +357,10 @@ void UT10HUDWidget::BuildCombatLayout()
 
 	SettingsButton = Tree.ConstructWidget<UButton>(UButton::StaticClass(), TEXT("HUD_Settings"));
 	StyleButton(*SettingsButton, PanelColor, PanelEdge);
-	SettingsButton->SetContent(MakeLabel(Tree, LOCTEXT("SettingsIcon", "⚙"), 31));
+	UNativeWidgetHost* Gear = Tree.ConstructWidget<UNativeWidgetHost>();
+	Gear->SetContent(SNew(SHUDGearIcon));
+	Gear->SetVisibility(ESlateVisibility::HitTestInvisible);
+	SettingsButton->SetContent(Gear);
 	SettingsButton->SetToolTipText(LOCTEXT("SettingsTip", "게임 메뉴"));
 	SettingsButton->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::ToggleHUDSettings);
 	AddCell(*Controls, Sized(Tree, SettingsButton, 72, 70), 8);
@@ -333,10 +368,54 @@ void UT10HUDWidget::BuildCombatLayout()
 
 	Retry->RemoveFromParent();
 	StyleButton(*Retry, PanelColor, PanelEdge);
-	Retry->SetContent(MakeLabel(Tree, LOCTEXT("Restart", "다시 시작"), 22));
-	SettingsPanel = Frame(Tree, Sized(Tree, Retry, 165, 50), FMargin(8));
+	UOverlay* SettingsOverlay = Tree.ConstructWidget<UOverlay>();
+	UBorder* Shade = Tree.ConstructWidget<UBorder>();
+	Shade->SetBrush(FSlateColorBrush(FLinearColor(0, 0, 0, 0.65f)));
+	UOverlaySlot* ShadeSlot = SettingsOverlay->AddChildToOverlay(Shade);
+	ShadeSlot->SetHorizontalAlignment(HAlign_Fill);
+	ShadeSlot->SetVerticalAlignment(VAlign_Fill);
+
+	UVerticalBox* Settings = Tree.ConstructWidget<UVerticalBox>();
+	Settings->AddChildToVerticalBox(MakeLabel(Tree, LOCTEXT("SettingsTitle", "게임 설정"), 34))
+		->SetPadding(FMargin(0, 0, 0, 18));
+	Settings->AddChildToVerticalBox(MakeLabel(Tree, LOCTEXT("MasterVolume", "전체 음향"), 21))
+		->SetPadding(FMargin(0, 0, 0, 7));
+	USlider* Volume = Tree.ConstructWidget<USlider>();
+	Volume->SetSliderBarColor(PanelEdge);
+	Volume->SetSliderHandleColor(TextColor);
+	if (const UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+	{
+		Volume->SetValue(Instance->GetMasterVolume());
+	}
+	Volume->OnValueChanged.AddDynamic(this, &UT10HUDWidget::SetHUDMasterVolume);
+	Settings->AddChildToVerticalBox(Sized(Tree, Volume, 360, 36))->SetPadding(FMargin(0, 0, 0, 14));
+
+	const auto AddSettingsButton = [&](UButton* Button, const FText& Caption)
+	{
+		StyleButton(*Button, PanelColor, PanelEdge);
+		Button->SetContent(MakeLabel(Tree, Caption, 22));
+		Settings->AddChildToVerticalBox(Sized(Tree, Button, 360, 49))->SetPadding(FMargin(0, 4));
+	};
+	UButton* Continue = Tree.ConstructWidget<UButton>();
+	Continue->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::ToggleHUDSettings);
+	AddSettingsButton(Continue, LOCTEXT("ContinueGame", "계속하기"));
+	AddSettingsButton(Retry, LOCTEXT("Restart", "다시하기"));
+	UButton* Menu = Tree.ConstructWidget<UButton>();
+	Menu->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::ReturnFromHUDSettings);
+	AddSettingsButton(Menu, LOCTEXT("SettingsMainMenu", "메인 화면"));
+	UButton* Quit = Tree.ConstructWidget<UButton>();
+	Quit->OnClicked.AddUniqueDynamic(this, &UT10HUDWidget::QuitFromHUDSettings);
+	AddSettingsButton(Quit, LOCTEXT("SettingsQuit", "종료"));
+
+	UOverlaySlot* ModalSlot = SettingsOverlay->AddChildToOverlay(Frame(Tree, Settings, FMargin(24)));
+	ModalSlot->SetHorizontalAlignment(HAlign_Center);
+	ModalSlot->SetVerticalAlignment(VAlign_Center);
+	SettingsPanel = SettingsOverlay;
+	UCanvasPanelSlot* SettingsSlot = Canvas->AddChildToCanvas(SettingsPanel);
+	SettingsSlot->SetAnchors(FAnchors(0, 0, 1, 1));
+	SettingsSlot->SetOffsets(FMargin(0));
+	SettingsSlot->SetZOrder(40);
 	SettingsPanel->SetVisibility(ESlateVisibility::Collapsed);
-	Dock(*Canvas, SettingsPanel, FVector2D(1, 0), FVector2D(-23, 73));
 
 	UHorizontalBox* BottomRow = Tree.ConstructWidget<UHorizontalBox>();
 	Build_Button->RemoveFromParent();
@@ -393,10 +472,49 @@ void UT10HUDWidget::SetPendingTowerIndicator(bool bOccupied)
 
 void UT10HUDWidget::ToggleHUDSettings()
 {
-	if (SettingsPanel)
+	if (!SettingsPanel || ResultPanel)
 	{
-		SettingsPanel->SetVisibility(SettingsPanel->IsVisible() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+		return;
 	}
+	AT10GameModeBase* Mode = GetWorld()->GetAuthGameMode<AT10GameModeBase>();
+	if (SettingsPanel->IsVisible())
+	{
+		SettingsPanel->SetVisibility(ESlateVisibility::Collapsed);
+		if (bSettingsPausedGame && Mode && GetWorld()->IsPaused())
+		{
+			Mode->RequestTogglePause();
+		}
+		bSettingsPausedGame = false;
+		return;
+	}
+
+	bSettingsPausedGame = Mode && !GetWorld()->IsPaused();
+	if (bSettingsPausedGame)
+	{
+		Mode->RequestTogglePause();
+	}
+	SettingsPanel->SetVisibility(ESlateVisibility::Visible);
+}
+
+void UT10HUDWidget::SetHUDMasterVolume(float Value)
+{
+	if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+	{
+		Instance->SetMasterVolume(Value);
+	}
+}
+
+void UT10HUDWidget::ReturnFromHUDSettings()
+{
+	if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+	{
+		Instance->ReturnToMainMenu();
+	}
+}
+
+void UT10HUDWidget::QuitFromHUDSettings()
+{
+	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
 }
 
 void UT10HUDWidget::BuildStatusRail(UCanvasPanel& Canvas)

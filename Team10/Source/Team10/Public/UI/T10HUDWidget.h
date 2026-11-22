@@ -93,6 +93,17 @@ private:
 	void ToggleHUDSettings();
 
 	UFUNCTION()
+	void SetHUDMasterVolume(float Value);
+
+	UFUNCTION()
+	void ReturnFromHUDSettings();
+
+	UFUNCTION()
+	void QuitFromHUDSettings();
+
+	bool bSettingsPausedGame = false;
+
+	UFUNCTION()
 	void ToggleOwnedAugments();
 
 	UFUNCTION()

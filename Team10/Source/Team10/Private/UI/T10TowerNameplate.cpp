@@ -36,7 +36,7 @@ namespace
             {TEXT("FireTower_C"), {LOCTEXT("LegendaryFire", "이그니스의 화염탑"), LegendaryColor}},
             {TEXT("IceTower_C"), {LOCTEXT("LegendaryIce", "글라시아의 빙결탑"), LegendaryColor}},
             {TEXT("ElecTower_C"), {LOCTEXT("LegendaryLightning", "볼테르의 뇌전탑"), LegendaryColor}},
-            {TEXT("WindTower_C"), {LOCTEXT("LegendaryEarth", "대지의 수호탑"), LegendaryColor}},
+            {TEXT("WindTower_C"), {LOCTEXT("LegendaryWind", "제피로스의 질풍탑"), LegendaryColor}},
         };
 
         for (const UClass* Class = TowerClass; Class; Class = Class->GetSuperClass())
@@ -54,6 +54,30 @@ FText ATowerBase::GetTowerDisplayName() const
 {
     const FTowerNameplateStyle* Style = FindNameplateStyle(GetClass());
     return Style ? Style->Name : LOCTEXT("DefaultTower", "타워");
+}
+
+int32 ATowerBase::GetTowerStar() const
+{
+    if (SummonStar >= 1 && SummonStar <= 4)
+    {
+        return SummonStar;
+    }
+
+    const FTowerNameplateStyle* Style = FindNameplateStyle(GetClass());
+    if (!Style)
+    {
+        return 1;
+    }
+    if (Style->Color == LegendaryColor) { return 4; }
+    if (Style->Color == EpicColor) { return 3; }
+    if (Style->Color == RareColor) { return 2; }
+    return 1;
+}
+
+FLinearColor ATowerBase::GetTowerGradeColor() const
+{
+    static const FLinearColor Colors[] = {NormalColor, RareColor, EpicColor, LegendaryColor};
+    return Colors[GetTowerStar() - 1];
 }
 
 void ATowerBase::ShowNameplate()

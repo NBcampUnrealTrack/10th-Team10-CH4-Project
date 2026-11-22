@@ -48,6 +48,8 @@ public:
     bool IsPlaced() const { return bIsPlaced; }
 
     FText GetTowerDisplayName() const;
+    int32 GetTowerStar() const;
+    FLinearColor GetTowerGradeColor() const;
     void PrecacheVisuals(AActor& Host) const;
     UPaperSpriteComponent* GetTowerSprite() const { return Sprite.Get(); }
     bool CanSell() const;

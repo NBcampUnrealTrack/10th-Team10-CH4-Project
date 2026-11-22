@@ -213,10 +213,29 @@ void AEnemySpawner::StartWave(int32 WaveNumber)
     if (AT10GameModeBase* GM = GetT10GameMode())
     {
         int64 ScheduledCount = 0;
+        bool bContainsBoss = false;
         for (const FEnemySpawnGroup& Group : Waves[CurrentWaveIndex].SpawnGroups)
         {
-            ScheduledCount += static_cast<int64>(Group.Count) * AEnemy::GetWaveEnemyCount(Group.EnemyClass.Get());
+            const UClass* EnemyClass = Group.EnemyClass.Get();
+            ScheduledCount += static_cast<int64>(Group.Count) * AEnemy::GetWaveEnemyCount(EnemyClass);
+            if (Group.Count > 0 && EnemyClass)
+            {
+                for (const UClass* Type = EnemyClass; Type && Type != AEnemy::StaticClass(); Type = Type->GetSuperClass())
+                {
+                    const FString Name = Type->GetName();
+                    if (Name.StartsWith(TEXT("King_")))
+                    {
+                        break;
+                    }
+                    if (Name.StartsWith(TEXT("Boss_")))
+                    {
+                        bContainsBoss = true;
+                        break;
+                    }
+                }
+            }
         }
+        GM->UpdateWaveMusic(bContainsBoss);
         GM->NotifyWaveEnemiesScheduled(ScheduledCount);
     }
 
