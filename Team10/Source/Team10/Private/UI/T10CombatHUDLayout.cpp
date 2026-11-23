@@ -879,7 +879,7 @@ void UT10HUDWidget::ShowResultPanel(ET10GamePhase Phase)
 			UVerticalBox* Column = Tree.ConstructWidget<UVerticalBox>();
 			Column->AddChildToVerticalBox(MakeLabel(Tree, Label, 18, PanelEdge))
 				->SetHorizontalAlignment(HAlign_Center);
-			Column->AddChildToVerticalBox(MakeLabel(Tree, FText::AsNumber(Value, &NoGrouping), 34))
+			Column->AddChildToVerticalBox(MakeLabel(Tree, FText::AsNumber(Value, &NoGrouping), 28))
 				->SetHorizontalAlignment(HAlign_Center);
 			return Sized(Tree, Column, 170.0f, 74.0f);
 		};
