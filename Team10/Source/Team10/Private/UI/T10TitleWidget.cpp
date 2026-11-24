@@ -155,21 +155,23 @@ void UT10TitleWidget::NativeOnInitialized()
 	OptionsMenu = Tree.ConstructWidget<UVerticalBox>();
 	OptionsMenu->AddChildToVerticalBox(MenuText(Tree, LOCTEXT("DisplaySettings", "설정"), 40))
 		->SetPadding(FMargin(0, 0, 0, 24));
-	OptionsMenu->AddChildToVerticalBox(MenuText(Tree, LOCTEXT("MenuMasterVolume", "전체 음향"), 23));
-	USlider* MasterSlider = Tree.ConstructWidget<USlider>();
-	TitleMasterVolume = MasterSlider;
-	MasterSlider->SetSliderBarColor(Gold);
-	MasterSlider->SetSliderHandleColor(Ivory);
-	if (const UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+	const auto AddVolumeSlider = [&](const FText& Label)
 	{
-		MasterSlider->SetValue(Instance->GetMasterVolume());
-	}
-	MasterSlider->OnValueChanged.AddDynamic(this, &UT10TitleWidget::SetTitleVolume);
-	USizeBox* SliderSize = Tree.ConstructWidget<USizeBox>();
-	SliderSize->SetWidthOverride(382.0f);
-	SliderSize->SetHeightOverride(54.0f);
-	SliderSize->SetContent(MasterSlider);
-	OptionsMenu->AddChildToVerticalBox(SliderSize)->SetPadding(FMargin(0, 0, 0, 10));
+		OptionsMenu->AddChildToVerticalBox(MenuText(Tree, Label, 23));
+		USlider* Slider = Tree.ConstructWidget<USlider>();
+		Slider->SetSliderBarColor(Gold);
+		Slider->SetSliderHandleColor(Ivory);
+		USizeBox* SliderSize = Tree.ConstructWidget<USizeBox>();
+		SliderSize->SetWidthOverride(382.0f);
+		SliderSize->SetHeightOverride(32.0f);
+		SliderSize->SetContent(Slider);
+		OptionsMenu->AddChildToVerticalBox(SliderSize)->SetPadding(FMargin(0, 0, 0, 6));
+		return Slider;
+	};
+	TitleMusicVolume = AddVolumeSlider(LOCTEXT("MusicVolume", "배경음"));
+	TitleEffectsVolume = AddVolumeSlider(LOCTEXT("EffectsVolume", "효과음"));
+	TitleMusicVolume->OnValueChanged.AddDynamic(this, &UT10TitleWidget::SetTitleMusicVolume);
+	TitleEffectsVolume->OnValueChanged.AddDynamic(this, &UT10TitleWidget::SetTitleEffectsVolume);
 	if (UT10DisplaySettingsWidget* DisplaySettings = CreateWidget<UT10DisplaySettingsWidget>(GetOwningPlayer()))
 	{
 		OptionsMenu->AddChildToVerticalBox(DisplaySettings)->SetHorizontalAlignment(HAlign_Center);
@@ -213,9 +215,10 @@ void UT10TitleWidget::OnOptionButtonClicked()
 		OptionsMenu->SetVisibility(bShowOptions ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
 		{
-			if (bShowOptions && TitleMasterVolume)
+			if (bShowOptions && TitleMusicVolume && TitleEffectsVolume)
 			{
-				TitleMasterVolume->SetValue(Instance->GetMasterVolume());
+				TitleMusicVolume->SetValue(Instance->GetMusicVolume());
+				TitleEffectsVolume->SetValue(Instance->GetEffectsVolume());
 			}
 		}
 		SetKeyboardFocus();
@@ -243,11 +246,19 @@ FReply UT10TitleWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const 
 	return FReply::Handled();
 }
 
-void UT10TitleWidget::SetTitleVolume(float Value)
+void UT10TitleWidget::SetTitleMusicVolume(float Value)
 {
 	if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
 	{
-		Instance->SetMasterVolume(Value);
+		Instance->SetMusicVolume(Value);
+	}
+}
+
+void UT10TitleWidget::SetTitleEffectsVolume(float Value)
+{
+	if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+	{
+		Instance->SetEffectsVolume(Value);
 	}
 }
 

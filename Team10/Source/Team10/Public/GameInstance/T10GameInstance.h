@@ -24,8 +24,11 @@ public:
 	virtual void Shutdown() override;
 
 	USoundWave* GetMenuTrack() const { return MenuTrack.Get(); }
-	float GetMasterVolume() const { return MasterVolume; }
-	void SetMasterVolume(float Value);
+	float GetMusicVolume() const { return MusicVolume; }
+	float GetEffectsVolume() const { return EffectsVolume; }
+	void SetMusicVolume(float Value);
+	void SetEffectsVolume(float Value);
+	void ConfigureMusic(UAudioComponent& Component, USoundWave& Track);
 	void RevealMenu();
 	void FadeBetweenMenus(TFunction<void()> SwapMenu);
 	bool IsStageEntryPending() const;
@@ -65,6 +68,7 @@ private:
 		FadeFromBlack
 	};
 
+	void ApplyAudioVolumes(UWorld& World);
 	void PlayMenuMusic();
 	void StopMenuMusic(float FadeSeconds = 0.0f);
 	void SetTransitionPhase(EScreenTransition Phase);
@@ -95,7 +99,15 @@ private:
 	FName PendingLevel = NAME_None;
 	FTSTicker::FDelegateHandle TransitionTicker;
 	EScreenTransition ScreenTransition = EScreenTransition::Idle;
-	float MasterVolume = 1.0f;
+	UPROPERTY(Transient)
+	TObjectPtr<class USoundClass> MusicClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class USoundMix> VolumeMix;
+
+	TSet<uint32> MixedAudioDevices;
+	float MusicVolume = 1.0f;
+	float EffectsVolume = 1.0f;
 	float TransitionElapsed = 0.0f;
 	int32 ShaderIdleFrames = 0;
 	bool bStageVisualsQueued = false;

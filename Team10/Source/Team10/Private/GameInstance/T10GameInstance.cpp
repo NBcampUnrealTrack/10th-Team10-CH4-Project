@@ -1,5 +1,9 @@
 #include "GameInstance/T10GameInstance.h"
 #include "AudioDevice.h"
+#include "AudioDeviceManager.h"
+#include "Sound/AudioSettings.h"
+#include "Sound/SoundClass.h"
+#include "Sound/SoundMix.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWave.h"
@@ -67,10 +71,18 @@ UT10GameInstance::UT10GameInstance()
 void UT10GameInstance::Init()
 {
 	Super::Init();
+	MusicClass = NewObject<USoundClass>(this);
+	MusicClass->Properties.bIsMusic = true;
+	VolumeMix = NewObject<USoundMix>(this);
 	if (GConfig)
 	{
-		GConfig->GetFloat(TEXT("T10.Audio"), TEXT("MasterVolume"), MasterVolume, GGameUserSettingsIni);
-		MasterVolume = FMath::Clamp(MasterVolume, 0.0f, 1.0f);
+		float PreviousVolume = 1.0f;
+		GConfig->GetFloat(TEXT("T10.Audio"), TEXT("MasterVolume"), PreviousVolume, GGameUserSettingsIni);
+		MusicVolume = EffectsVolume = PreviousVolume;
+		GConfig->GetFloat(TEXT("T10.Audio"), TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
+		GConfig->GetFloat(TEXT("T10.Audio"), TEXT("EffectsVolume"), EffectsVolume, GGameUserSettingsIni);
+		MusicVolume = FMath::Clamp(MusicVolume, 0.0f, 1.0f);
+		EffectsVolume = FMath::Clamp(EffectsVolume, 0.0f, 1.0f);
 	}
 	if (UGameplayStatics::DoesSaveGameExist(StageProgressSlot, 0))
 	{
@@ -97,10 +109,23 @@ void UT10GameInstance::Shutdown()
 {
 	if (GConfig)
 	{
-		GConfig->SetFloat(TEXT("T10.Audio"), TEXT("MasterVolume"), MasterVolume, GGameUserSettingsIni);
+		GConfig->SetFloat(TEXT("T10.Audio"), TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
+		GConfig->SetFloat(TEXT("T10.Audio"), TEXT("EffectsVolume"), EffectsVolume, GGameUserSettingsIni);
 		GConfig->Flush(false, GGameUserSettingsIni);
 	}
 	StopMenuMusic();
+	if (FAudioDeviceManager* Manager = FAudioDevice::GetAudioDeviceManager())
+	{
+		for (uint32 DeviceId : MixedAudioDevices)
+		{
+			if (FAudioDeviceHandle Device = Manager->GetAudioDevice(DeviceId); Device.IsValid())
+			{
+				Device->PopSoundMixModifier(VolumeMix);
+				Device->UnregisterSoundClass(MusicClass);
+			}
+		}
+	}
+	MixedAudioDevices.Reset();
 	FTSTicker::RemoveTicker(TransitionTicker);
 	TransitionTicker.Reset();
 	if (AActor* Actor = ShaderWarmupActor.Get())
@@ -117,15 +142,53 @@ void UT10GameInstance::Shutdown()
 	Super::Shutdown();
 }
 
-void UT10GameInstance::SetMasterVolume(float Value)
+void UT10GameInstance::SetMusicVolume(float Value)
 {
-	MasterVolume = FMath::Clamp(Value, 0.0f, 1.0f);
+	MusicVolume = FMath::Clamp(Value, 0.0f, 1.0f);
 	if (UWorld* World = GetWorld())
 	{
-		if (FAudioDeviceHandle Device = World->GetAudioDevice(); Device.IsValid())
-		{
-			Device->SetTransientPrimaryVolume(MasterVolume);
-		}
+		ApplyAudioVolumes(*World);
+	}
+}
+
+void UT10GameInstance::SetEffectsVolume(float Value)
+{
+	EffectsVolume = FMath::Clamp(Value, 0.0f, 1.0f);
+	if (UWorld* World = GetWorld())
+	{
+		ApplyAudioVolumes(*World);
+	}
+}
+
+void UT10GameInstance::ApplyAudioVolumes(UWorld& World)
+{
+	FAudioDeviceHandle Device = World.GetAudioDevice();
+	if (!Device.IsValid() || !VolumeMix || !MusicClass)
+	{
+		return;
+	}
+
+	bool bAlreadyRegistered = false;
+	MixedAudioDevices.Add(Device.GetDeviceID(), &bAlreadyRegistered);
+	if (!bAlreadyRegistered)
+	{
+		Device->RegisterSoundClass(MusicClass);
+		Device->PushSoundMixModifier(VolumeMix);
+	}
+
+	// Music is assigned its own class; existing gameplay sounds use Unreal's default class.
+	Device->SetSoundMixClassOverride(VolumeMix, MusicClass, MusicVolume, 1.0f, 0.05f, false);
+	Device->SetSoundMixClassOverride(VolumeMix, GetDefault<UAudioSettings>()->GetDefaultSoundClass(),
+		EffectsVolume, 1.0f, 0.05f, true);
+}
+
+void UT10GameInstance::ConfigureMusic(UAudioComponent& Component, USoundWave& Track)
+{
+	Component.SoundClassOverride = MusicClass;
+	Track.VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
+	if (UWorld* World = Component.GetWorld())
+	{
+		ApplyAudioVolumes(*World);
 	}
 }
 
@@ -162,7 +225,7 @@ void UT10GameInstance::PlayMenuMusic()
 	Track->bLooping = true;
 	MenuMusic = Next;
 	MenuMusic->bIsUISound = true;
-	SetMasterVolume(MasterVolume);
+	ConfigureMusic(*MenuMusic, *Track);
 	MenuMusic->FadeIn(0.65f, 0.40f);
 	UE_LOG(LogTemp, Log, TEXT("Menu music: %s"), *GetNameSafe(Track));
 }
@@ -352,10 +415,7 @@ void UT10GameInstance::HandleMapLoaded(UWorld* LoadedWorld)
 {
 	if (LoadedWorld && LoadedWorld->GetGameInstance() == this)
 	{
-		if (FAudioDeviceHandle Device = LoadedWorld->GetAudioDevice(); Device.IsValid())
-		{
-			Device->SetTransientPrimaryVolume(MasterVolume);
-		}
+		ApplyAudioVolumes(*LoadedWorld);
 	}
 	if (ScreenTransition != EScreenTransition::Travel || !LoadedWorld || LoadedWorld->GetGameInstance() != this)
 	{

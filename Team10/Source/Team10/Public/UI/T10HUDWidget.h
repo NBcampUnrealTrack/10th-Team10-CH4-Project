@@ -109,7 +109,10 @@ private:
 	TObjectPtr<UTexture2D> HelpIllustration;
 
 	UFUNCTION()
-	void SetHUDMasterVolume(float Value);
+	void SetHUDMusicVolume(float Value);
+
+	UFUNCTION()
+	void SetHUDEffectsVolume(float Value);
 
 	UFUNCTION()
 	void ReturnFromHUDSettings();
@@ -211,7 +214,10 @@ private:
 	TObjectPtr<UWidget> SettingsPanel;
 
 	UPROPERTY()
-	TObjectPtr<class USlider> HUDMasterVolume;
+	TObjectPtr<class USlider> HUDMusicVolume;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class USlider> HUDEffectsVolume;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNativeWidgetHost> TowerInfoHost;

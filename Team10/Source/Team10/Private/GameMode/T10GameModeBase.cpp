@@ -314,6 +314,10 @@ void AT10GameModeBase::PlayStageMusic(USoundWave* Track)
 	}
 	Track->bLooping = true;
 	Next->bIsUISound = true;
+	if (UT10GameInstance* Instance = GetGameInstance<UT10GameInstance>())
+	{
+		Instance->ConfigureMusic(*Next, *Track);
+	}
 	Next->FadeIn(0.45f, 0.36f);
 	CurrentMusic = Track;
 	StageMusicComponent = Next;
@@ -354,7 +358,7 @@ void AT10GameModeBase::FadeOutMusicForTravel(float Duration)
 void AT10GameModeBase::PlayStageResult(bool bVictory)
 {
 	StopStageMusic(0.4f);
-	const UT10GameInstance* Instance = GetGameInstance<UT10GameInstance>();
+	UT10GameInstance* Instance = GetGameInstance<UT10GameInstance>();
 	USoundWave* Track = Instance ? Instance->GetMenuTrack() : nullptr;
 	if (Track)
 	{
@@ -363,6 +367,7 @@ void AT10GameModeBase::PlayStageResult(bool bVictory)
 		if (ResultMusicComponent)
 		{
 			ResultMusicComponent->bIsUISound = true;
+			Instance->ConfigureMusic(*ResultMusicComponent, *Track);
 			ResultMusicComponent->SetPitchMultiplier(bVictory ? 1.0f : 0.8f);
 			ResultMusicComponent->FadeIn(bVictory ? 0.9f : 1.6f, 0.32f);
 			UE_LOG(LogTemp, Log, TEXT("Result music: %s"), *GetNameSafe(Track));

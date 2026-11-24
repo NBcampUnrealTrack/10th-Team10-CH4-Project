@@ -43,7 +43,10 @@ protected:
 
 private:
 	UFUNCTION()
-	void SetTitleVolume(float Value);
+	void SetTitleMusicVolume(float Value);
+
+	UFUNCTION()
+	void SetTitleEffectsVolume(float Value);
 
 	UFUNCTION()
 	void ConfirmTitleExit();
@@ -52,7 +55,10 @@ private:
 	TObjectPtr<UOverlay> TitleQuitPrompt;
 
 	UPROPERTY()
-	TObjectPtr<USlider> TitleMasterVolume;
+	TObjectPtr<USlider> TitleMusicVolume;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USlider> TitleEffectsVolume;
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> BackgroundArt;

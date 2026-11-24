@@ -432,18 +432,20 @@ void UT10HUDWidget::BuildCombatLayout()
 	UVerticalBox* Settings = Tree.ConstructWidget<UVerticalBox>();
 	Settings->AddChildToVerticalBox(MakeLabel(Tree, LOCTEXT("SettingsTitle", "게임 설정"), 34))
 		->SetPadding(FMargin(0, 0, 0, 18));
-	Settings->AddChildToVerticalBox(MakeLabel(Tree, LOCTEXT("MasterVolume", "전체 음향"), 21))
-		->SetPadding(FMargin(0, 0, 0, 7));
-	USlider* Volume = Tree.ConstructWidget<USlider>();
-	HUDMasterVolume = Volume;
-	Volume->SetSliderBarColor(PanelEdge);
-	Volume->SetSliderHandleColor(TextColor);
-	if (const UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+	const auto AddVolumeSlider = [&](const FText& Label)
 	{
-		Volume->SetValue(Instance->GetMasterVolume());
-	}
-	Volume->OnValueChanged.AddDynamic(this, &UT10HUDWidget::SetHUDMasterVolume);
-	Settings->AddChildToVerticalBox(Sized(Tree, Volume, 360, 36))->SetPadding(FMargin(0, 0, 0, 14));
+		Settings->AddChildToVerticalBox(MakeLabel(Tree, Label, 21))
+			->SetPadding(FMargin(0, 0, 0, 3));
+		USlider* Slider = Tree.ConstructWidget<USlider>();
+		Slider->SetSliderBarColor(PanelEdge);
+		Slider->SetSliderHandleColor(TextColor);
+		Settings->AddChildToVerticalBox(Sized(Tree, Slider, 360, 28))->SetPadding(FMargin(0, 0, 0, 6));
+		return Slider;
+	};
+	HUDMusicVolume = AddVolumeSlider(LOCTEXT("MusicVolume", "배경음"));
+	HUDEffectsVolume = AddVolumeSlider(LOCTEXT("EffectsVolume", "효과음"));
+	HUDMusicVolume->OnValueChanged.AddDynamic(this, &UT10HUDWidget::SetHUDMusicVolume);
+	HUDEffectsVolume->OnValueChanged.AddDynamic(this, &UT10HUDWidget::SetHUDEffectsVolume);
 
 	if (UT10DisplaySettingsWidget* DisplaySettings = CreateWidget<UT10DisplaySettingsWidget>(GetOwningPlayer()))
 	{
@@ -562,22 +564,31 @@ void UT10HUDWidget::ToggleHUDSettings()
 	{
 		Mode->RequestTogglePause();
 	}
-	if (HUDMasterVolume)
+	if (HUDMusicVolume && HUDEffectsVolume)
 	{
 		if (const UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
 		{
-			HUDMasterVolume->SetValue(Instance->GetMasterVolume());
+			HUDMusicVolume->SetValue(Instance->GetMusicVolume());
+			HUDEffectsVolume->SetValue(Instance->GetEffectsVolume());
 		}
 	}
 	SettingsPanel->SetVisibility(ESlateVisibility::Visible);
 	SetKeyboardFocus();
 }
 
-void UT10HUDWidget::SetHUDMasterVolume(float Value)
+void UT10HUDWidget::SetHUDMusicVolume(float Value)
 {
 	if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
 	{
-		Instance->SetMasterVolume(Value);
+		Instance->SetMusicVolume(Value);
+	}
+}
+
+void UT10HUDWidget::SetHUDEffectsVolume(float Value)
+{
+	if (UT10GameInstance* Instance = Cast<UT10GameInstance>(UGameplayStatics::GetGameInstance(this)))
+	{
+		Instance->SetEffectsVolume(Value);
 	}
 }
 
