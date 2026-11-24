@@ -1,11 +1,7 @@
 ﻿#include "GameState/T10GameStateBase.h"
 #include "GameMode/T10GamePhase.h"
 #include "DataTable/T10TimeOfDayData.h"
-#include "UI/T10TitleWidget.h"
-#include "UI/T10StageWidget.h"
-#include "UI/T10HUDWidget.h"
-#include "UI/T10GameOverWidget.h"
-#include "UI/T10GameClearWidget.h"
+
 
 AT10GameStateBase::AT10GameStateBase()
 {

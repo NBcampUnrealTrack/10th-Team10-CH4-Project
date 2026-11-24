@@ -5,6 +5,7 @@
 #include "InputCoreTypes.h"
 
 #include "Augment/T10AugmentSubsystem.h"
+#include "Stats/T10StageStatsSubsystem.h"
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Brushes/SlateColorBrush.h"
@@ -875,6 +876,33 @@ void UT10HUDWidget::ShowResultPanel(ET10GamePhase Phase)
 		UVerticalBoxSlot* BarRow = Content->AddChildToVerticalBox(ProgressRow);
 		BarRow->SetHorizontalAlignment(HAlign_Center);
 		BarRow->SetPadding(FMargin(0, 0, 0, 23));
+	}
+
+	// Stage stats: enemies killed and mana earned
+	if (const UT10StageStatsSubsystem* Stats = GetWorld()->GetSubsystem<UT10StageStatsSubsystem>())
+	{
+		// Show numbers without thousands separators (1068 instead of 1,068)
+		FNumberFormattingOptions NoGrouping;
+		NoGrouping.SetUseGrouping(false);
+
+		auto MakeStat = [&Tree, &NoGrouping](const FText& Label, int32 Value)
+		{
+			UVerticalBox* Column = Tree.ConstructWidget<UVerticalBox>();
+			Column->AddChildToVerticalBox(MakeLabel(Tree, Label, 18, PanelEdge))
+				->SetHorizontalAlignment(HAlign_Center);
+			Column->AddChildToVerticalBox(MakeLabel(Tree, FText::AsNumber(Value, &NoGrouping), 28))
+				->SetHorizontalAlignment(HAlign_Center);
+			return Sized(Tree, Column, 170.0f, 74.0f);
+		};
+
+		UHorizontalBox* StatRow = Tree.ConstructWidget<UHorizontalBox>();
+		AddCell(*StatRow, MakeStat(LOCTEXT("ResultKills", "처치한 몬스터"), Stats->GetEnemiesKilled()));
+		AddDivider(Tree, *StatRow, 46.0f);
+		AddCell(*StatRow, MakeStat(LOCTEXT("ResultMana", "얻은 마력"), Stats->GetManaEarned()));
+
+		UVerticalBoxSlot* StatSlot = Content->AddChildToVerticalBox(Frame(Tree, StatRow, FMargin(18.0f, 10.0f)));
+		StatSlot->SetHorizontalAlignment(HAlign_Center);
+		StatSlot->SetPadding(FMargin(0, 0, 0, 26));
 	}
 
 	UHorizontalBox* Buttons = Tree.ConstructWidget<UHorizontalBox>();
